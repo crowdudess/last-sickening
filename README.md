@@ -86,6 +86,7 @@ press F11 for fullscreen.
 | S | Fall faster |
 | Mouse / LMB | Aim / fire |
 | 1–4 or mouse wheel | Switch gun (you carry up to 4) |
+| G | Throw a bomb (you start each run with 3; more are sold in the Sanctuary). Bombs break any terrain |
 | E | Take a gun lying on the floor (swaps with the one in hand if you have 4) |
 | Tab | Pick a potion on your belt |
 | Q | Drink the selected potion |

@@ -17,6 +17,7 @@ var prompt_desc: Label
 var prompt_chain: HBoxContainer
 var toast_box: VBoxContainer
 var perk_row: HBoxContainer
+var bomb_label: Label
 var _dirty := true
 
 
@@ -44,9 +45,11 @@ func _ready() -> void:
 	add_child(status_label)
 
 	var belt_wrap := VBoxContainer.new()
-	belt_wrap.position = Vector2(20, 700)
+	belt_wrap.position = Vector2(20, 672)
 	belt_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(belt_wrap)
+	bomb_label = UiKit.label("", 15, UiKit.INK)
+	belt_wrap.add_child(bomb_label)
 	belt_wrap.add_child(UiKit.label("Potions  [Tab] pick  [Q] drink  [R] pour into gun", 14, UiKit.DIM))
 	belt_row = HBoxContainer.new()
 	belt_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -211,6 +214,7 @@ func _rebuild() -> void:
 		if i == GameState.selected_potion:
 			b.add_theme_stylebox_override("normal", UiKit.box(Color("2a2228"), UiKit.BRASS, 3, 2))
 		belt_row.add_child(b)
+	bomb_label.text = "Bombs  %s  [G] throw" % ("●".repeat(GameState.bombs) if GameState.bombs > 0 else "none")
 	UiKit.clear(perk_row)
 	for pid in GameState.perks:
 		var tr := TextureRect.new()

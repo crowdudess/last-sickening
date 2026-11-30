@@ -76,6 +76,8 @@ func _process(delta: float) -> void:
 				GameState.potions[1] = "acid_flask"
 				GameState.selected_potion = 1
 				main.level.player.load_orb()
+				main.level.player.throw_bomb()
+				print("[smoke] bombs left: ", GameState.bombs)
 				step = 3
 				t = 0.0
 		3:

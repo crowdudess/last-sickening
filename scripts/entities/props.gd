@@ -242,6 +242,8 @@ func _item_texture() -> Texture2D:
 			return Sprites.gun_tex(g["frame"], Color.html(Alchemy.POTIONS[orb]["color"]) if orb != "" else Color.BLACK, orb != "")
 		"potion":
 			return Sprites.flask(Color.html(Alchemy.POTIONS[item["id"]]["color"]))
+		"bomb":
+			return Icons.bomb()
 	return Sprites.herb(Color.html(Alchemy.INGREDIENTS[item["id"]]["color"]))
 
 

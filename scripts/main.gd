@@ -83,6 +83,7 @@ func _setup_input() -> void:
 		"load_orb": [KEY_R],
 		"potion_next": [KEY_TAB],
 		"interact": [KEY_E],
+		"bomb": [KEY_G],
 		"gun_1": [KEY_1], "gun_2": [KEY_2], "gun_3": [KEY_3], "gun_4": [KEY_4],
 		"pause": [KEY_ESCAPE],
 		"fullscreen": [KEY_F11],
@@ -161,7 +162,7 @@ func show_title() -> void:
 	var b := UiKit.button("Take the Carriage", _new_run, 26)
 	v.add_child(b)
 	var c := UiKit.label(
-		"A / D  move      W / Space  jump, hold for steam jetpack      S  drop      E  take gun\n" +
+		"A / D  move      W / Space  jump, hold for steam jetpack      S  drop      E  take gun      G  throw bomb\n" +
 		"Mouse  aim      LMB  fire      1-4 / wheel  switch gun      Tab  pick potion      Q  drink      R  pour potion into gun      Esc  pause", 15, UiKit.INK)
 	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(c)

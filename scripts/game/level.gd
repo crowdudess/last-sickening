@@ -150,7 +150,8 @@ func _build_sanctuary(info: Dictionary) -> void:
 	# Shop stock: four attachments, one gun, one potion.
 	var stock: Array = []
 	var keys := Attachments.DEFS.keys()
-	for k in 4:
+	stock.append({"type": "bomb", "id": "", "price": 25 + depth * 5})
+	for k in 3:
 		var id: String = keys[rng.randi() % keys.size()]
 		keys.erase(id)
 		stock.append({"type": "attachment", "id": id, "price": int(Attachments.DEFS[id]["price"] * (1.0 + depth * 0.1))})
@@ -442,6 +443,9 @@ func interact_info(n: Node2D) -> Dictionary:
 				"gun":
 					return {"icon": pr._item_texture(), "title": "[E] Buy " + it["gun"]["name"] + price,
 						"desc": Attachments.gun_summary(it["gun"]), "chain": it["gun"]["slots"]}
+				"bomb":
+					return {"icon": Icons.bomb(), "title": "[E] Buy a Bomb" + price,
+						"desc": "Black-powder bomb. Throw with [G]: it bounces, the fuse burns for 2 seconds, then it blasts a big crater through anything — rock, brick and bone. Mind your own beak. You have %d." % GameState.bombs}
 				"potion":
 					var d: Dictionary = Alchemy.POTIONS[it["id"]]
 					return {"icon": pr._item_texture(), "title": "[E] Buy " + d["name"] + price,
@@ -484,6 +488,9 @@ func _buy(pr: Prop) -> void:
 		GameState.say("Not enough gold.", Color(0.8, 0.4, 0.3))
 		return
 	match it["type"]:
+		"bomb":
+			GameState.bombs += 1
+			GameState.say("Bought a bomb (%d)." % GameState.bombs, UiKit.BRASS)
 		"attachment":
 			GameState.bag.append(it["id"])
 			GameState.say("Bought %s — fit it at the Gunsmith's Bench." % Attachments.get_def(it["id"])["name"], UiKit.BRASS)
@@ -545,14 +552,14 @@ func shatter_potion(id: String, at: Vector2) -> void:
 				player.effects[k] = maxf(player.effects.get(k, 0.0), dr["status"][k] * 0.5)
 
 
-func explode(pos: Vector2, radius: int, damage: float, power: int, fire: float, from_player: bool) -> void:
-	world.explode(int(pos.x), int(pos.y), radius, power, fire, 0.18 if radius > 4 else 0.08)
+func explode(pos: Vector2, radius: int, damage: float, power: int, fire: float, from_player: bool) -> int:
+	var killed := world.explode(int(pos.x), int(pos.y), radius, power, fire, 0.18 if radius > 4 else 0.08)
 	if radius >= 4:
 		fx.burst(pos, Color(1.0, 0.8, 0.4), radius * 2, radius * 14.0, 0.35, 0.2)
 		add_flash(pos, radius * 5.0, Color(1.0, 0.7, 0.35), 0.15)
 		shake = maxf(shake, radius * 0.45)
 	if damage <= 0.0:
-		return
+		return killed
 	var reach := radius + 5.0
 	for e in enemies.duplicate():
 		var d: float = e.center().distance_to(pos)
@@ -566,6 +573,7 @@ func explode(pos: Vector2, radius: int, damage: float, power: int, fire: float, 
 		if d < reach:
 			var f := 1.0 - d / (reach * 1.3)
 			player.take_damage(damage * f * (0.5 if from_player else 1.0), "explosion", (player.center() - pos).normalized() * 160.0 * f)
+	return killed
 
 
 func nearest_enemy(p: Vector2, max_d: float) -> Enemy:

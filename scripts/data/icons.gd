@@ -70,6 +70,10 @@ const ATTACH := {
 		".....Y....", "......Y.CC", ".......CWC", "........CC", ".........."],
 }
 
+const BOMB := [
+	"......F...", ".....F.F..", "....y.....", "...yy.....", "..KKKK....",
+	".KDDDDK...", "KDLDDDDK..", "KDDDDDDK..", "KDDDDDDK..", ".KKKKKK..."]
+
 const PERK := {
 	"iron_lungs": [
 		"..........", "...K..K...", "..pKppKp..", ".ppKppKpp.", ".ppppppppp",
@@ -136,6 +140,10 @@ static func _build(key: String, rows: Array) -> ImageTexture:
 
 static func attachment(id: String) -> ImageTexture:
 	return _build("a_" + id, ATTACH.get(id, ATTACH["iron_shot"]))
+
+
+static func bomb() -> ImageTexture:
+	return _build("bomb", BOMB)
 
 
 static func perk(id: String) -> ImageTexture:

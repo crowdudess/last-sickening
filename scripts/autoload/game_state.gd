@@ -21,6 +21,7 @@ var guns: Array = []           # gun dictionaries, see Attachments.new_gun()
 var current_gun := 0
 var bag: Array = []            # spare attachments
 var perks: Array = []          # relic ids taken at Sanctuary shrines
+var bombs := 3
 
 
 func reset_run() -> void:
@@ -36,6 +37,7 @@ func reset_run() -> void:
 	selected_potion = 0
 	known_recipes = {}
 	perks = []
+	bombs = 3
 	bag = ["brimstone", "twin_barrel", "quarry_chisel"]
 	var g := Attachments.new_gun("pepperbox")
 	g["name"] = "Your Rusty Pepperbox"

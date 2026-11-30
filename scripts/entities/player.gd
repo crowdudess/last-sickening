@@ -190,6 +190,8 @@ func _physics_process(delta: float) -> void:
 			drink(id)
 	if Input.is_action_just_pressed("load_orb"):
 		load_orb()
+	if Input.is_action_just_pressed("bomb"):
+		throw_bomb()
 	if Input.is_action_just_pressed("interact"):
 		level.interact()
 
@@ -217,6 +219,23 @@ func _environment(delta: float) -> void:
 				level.fx.spawn(center() + Vector2(randf_range(-3, 3), randf_range(-5, 5)), Vector2(0, -30), Color(1.0, 0.6, 0.15), 0.4, 0, -0.2)
 	if has_effect("regen"):
 		heal(2.5 * delta)
+
+
+func throw_bomb() -> void:
+	if GameState.bombs <= 0:
+		GameState.say("No bombs left.", Color(0.7, 0.6, 0.5))
+		return
+	if level.is_hub:
+		GameState.say("Not in the Sanctuary.", Color(0.7, 0.6, 0.5))
+		return
+	GameState.bombs -= 1
+	var b := Bomb.new()
+	b.level = level
+	b.world = world
+	b.place(center() + aim * 4.0 + Vector2(0, 3))
+	b.vel = aim * 190.0 + Vector2(0, -60) + Vector2(vel.x * 0.5, 0)
+	level.proj_layer.add_child(b)
+	GameState.changed.emit()
 
 
 func load_orb() -> void:
