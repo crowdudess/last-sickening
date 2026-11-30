@@ -4,9 +4,15 @@ extends Node2D
 
 signal completed
 signal player_died
+signal open_station(kind: String)   # "cauldron" or "bench" in the Sanctuary
 
 const WORLD_W := 1280
 const WORLD_H := 1920
+
+var world_w := WORLD_W
+var world_h := WORLD_H
+var is_hub := false
+var interactables: Array = []       # Sanctuary props you can press E on
 
 var depth := 1
 var biome := "sewers"
@@ -27,17 +33,21 @@ var entity_layer: Node2D
 var proj_layer: Node2D
 
 
-func build(d: int) -> void:
+func build(d: int, hub: bool = false) -> void:
 	depth = d
-	biome = LevelGen.biome_of(d)
-	rng.seed = hash(GameState.seed_base + d * 7919)
+	is_hub = hub
+	biome = "hub" if hub else LevelGen.biome_of(d)
+	rng.seed = hash(GameState.seed_base + d * 7919 + (1 if hub else 0))
+	if hub:
+		world_w = LevelGen.HUB_W
+		world_h = LevelGen.HUB_H
 	world = PixelWorld.new()
-	world.setup(WORLD_W, WORLD_H)
+	world.setup(world_w, world_h)
 	fx = FX.new()
 	fx.world = world
 	world.fx = fx
 
-	var info := LevelGen.generate(world, depth, rng)
+	var info := LevelGen.generate_hub(world, rng) if hub else LevelGen.generate(world, depth, rng)
 	surface_y = info["surface_y"]
 
 	add_child(_make_backdrop())
@@ -103,12 +113,14 @@ func build(d: int) -> void:
 		spawn_gun(Attachments.random_gun(rng, depth), Vector2(gp))
 	for ap in info["armories"]:
 		_add_prop("banner", Vector2(ap))
+	if hub:
+		_build_sanctuary(info)
 
 	camera = Camera2D.new()
 	camera.limit_left = 0
 	camera.limit_top = 0
-	camera.limit_right = WORLD_W
-	camera.limit_bottom = WORLD_H
+	camera.limit_right = world_w
+	camera.limit_bottom = world_h
 	camera.position_smoothing_enabled = true
 	camera.position_smoothing_speed = 9.0
 	add_child(camera)
@@ -119,6 +131,7 @@ func build(d: int) -> void:
 	overlay.level = self
 	var a := clampf(0.19 - depth * 0.015, 0.09, 0.19)
 	match biome:
+		"hub": overlay.ambient = Color(0.3, 0.25, 0.2)
 		"sewers": overlay.ambient = Color(a * 0.95, a, a * 0.85)
 		"catacombs": overlay.ambient = Color(a * 1.05, a * 0.95, a * 0.85)
 		_: overlay.ambient = Color(a * 1.1, a * 0.9, a * 0.9)
@@ -128,6 +141,35 @@ func build(d: int) -> void:
 	# Let pockets & pools settle a little before the doctor arrives.
 	for k in 20:
 		world.step()
+
+
+func _build_sanctuary(info: Dictionary) -> void:
+	interactables.append(_add_prop("bench", info["bench"]))
+	interactables.append(_add_prop("cauldron", info["cauldron"]))
+	interactables.append(_add_prop("font", info["font"]))
+	# Shop stock: four attachments, one gun, one potion.
+	var stock: Array = []
+	var keys := Attachments.DEFS.keys()
+	for k in 4:
+		var id: String = keys[rng.randi() % keys.size()]
+		keys.erase(id)
+		stock.append({"type": "attachment", "id": id, "price": int(Attachments.DEFS[id]["price"] * (1.0 + depth * 0.1))})
+	var g := Attachments.random_gun(rng, depth)
+	stock.append({"type": "gun", "id": "", "gun": g, "price": Attachments.gun_price(g)})
+	var pots := ["theriac", "four_thieves", "greek_fire_flask", "acid_flask", "salamander", "wrath", "blast_powder"]
+	var pid: String = pots[rng.randi() % pots.size()]
+	stock.append({"type": "potion", "id": pid, "price": 30 + depth * 4})
+	var spots: Array = info["shop"]
+	for k in spots.size():
+		var pr := _add_prop("shop", spots[k])
+		pr.item = stock[k]
+		interactables.append(pr)
+	var choices := Perks.random_choices(rng, GameState.perks, 3)
+	var perk_spots: Array = info["perks"]
+	for k in choices.size():
+		var pr := _add_prop("perk", perk_spots[k])
+		pr.item = {"id": choices[k]}
+		interactables.append(pr)
 
 
 func _add_prop(kind: String, p: Vector2) -> Prop:
@@ -157,8 +199,8 @@ func intro_running() -> bool:
 func _make_backdrop() -> Node2D:
 	var root := Node2D.new()
 	# Biome wall pattern at quarter resolution: big, dim masonry far behind.
-	var w := WORLD_W / 4
-	var h := WORLD_H / 4
+	var w := world_w / 4
+	var h := world_h / 4
 	var n := FastNoiseLite.new()
 	n.seed = rng.randi()
 	n.frequency = 0.05
@@ -173,7 +215,7 @@ func _make_backdrop() -> Node2D:
 		for x in w:
 			var v: float = nd[y * w + x] / 255.0
 			match biome:
-				"sewers":
+				"sewers", "hub":
 					var row := y >> 2
 					var xo := x + (row & 1) * 4
 					if (y & 3) == 3 or (xo & 7) == 7:
@@ -201,7 +243,7 @@ func _make_backdrop() -> Node2D:
 	root.add_child(s)
 	# Night sky and the town skyline above the street (depth 1 only).
 	if surface_y >= 0:
-		var sw := WORLD_W / 2
+		var sw := world_w / 2
 		var sh := surface_y / 2 + 1
 		var sky := Image.create(sw, sh, false, Image.FORMAT_RGBA8)
 		for y in sh:
@@ -350,10 +392,118 @@ func nearby_gun() -> Pickup:
 	return best
 
 
-func try_take_gun() -> void:
-	var pk := nearby_gun()
-	if pk == null:
+## What the doctor is standing next to: a gun on the floor or a Sanctuary prop.
+func interact_target() -> Node2D:
+	if player == null or player.dead:
+		return null
+	var best: Node2D = nearby_gun()
+	var bd: float = 16.0 if best == null else (best as Pickup).center().distance_to(player.center())
+	for pr in interactables:
+		if not is_instance_valid(pr) or pr.used:
+			continue
+		var anchor: Vector2 = pr.position + (Vector2(0, 8) if pr.kind == "perk" else Vector2(0, -6))
+		var d: float = anchor.distance_to(player.center())
+		var reach := 20.0 if pr.kind in ["bench", "cauldron", "font", "perk"] else 14.0
+		if d < reach and d < bd + 4.0:
+			bd = d
+			best = pr
+	return best
+
+
+## Icon, title and description for the HUD prompt.
+func interact_info(n: Node2D) -> Dictionary:
+	if n is Pickup:
+		var full := GameState.guns.size() >= GameState.MAX_GUNS
+		return {"icon": n.spr.texture, "title": ("[E] Swap for " if full else "[E] Take ") + n.gun_data["name"],
+			"desc": Attachments.gun_summary(n.gun_data), "chain": n.gun_data["slots"]}
+	var pr: Prop = n
+	match pr.kind:
+		"bench":
+			return {"icon": Sprites.gun_tex("blunderbuss", Color.BLACK, false), "title": "[E] Gunsmith's Bench",
+				"desc": "Rearrange the attachments on your guns, pour potions into their orbs, or scrap a gun for parts."}
+		"cauldron":
+			return {"icon": Sprites.flask(Color(0.55, 0.9, 0.3)), "title": "[E] Cauldron",
+				"desc": "Brew potions from the ingredients in your satchel."}
+		"font":
+			return {"icon": Sprites.flask(Color(0.6, 0.8, 1.0)), "title": "[E] Healing Font",
+				"desc": "Drink the blessed water: restores all your health. The font runs dry after one drink."}
+		"perk":
+			var p: Dictionary = Perks.DEFS[pr.item["id"]]
+			return {"icon": Icons.perk(pr.item["id"]), "title": "[E] Relic: " + p["name"],
+				"desc": p["desc"] + "\nPermanent for this run. Taking one relic makes the other two crumble."}
+		"shop":
+			var it: Dictionary = pr.item
+			var price := "   —   %d gold%s" % [it["price"], "" if GameState.gold >= it["price"] else " (not enough gold)"]
+			match it["type"]:
+				"attachment":
+					var d := Attachments.get_def(it["id"])
+					return {"icon": Icons.attachment(it["id"]), "title": "[E] Buy " + d["name"] + price,
+						"desc": d["desc"] + "\n" + Attachments.describe(it["id"])}
+				"gun":
+					return {"icon": pr._item_texture(), "title": "[E] Buy " + it["gun"]["name"] + price,
+						"desc": Attachments.gun_summary(it["gun"]), "chain": it["gun"]["slots"]}
+				"potion":
+					var d: Dictionary = Alchemy.POTIONS[it["id"]]
+					return {"icon": pr._item_texture(), "title": "[E] Buy " + d["name"] + price,
+						"desc": "Drink: %s\nIn a gun's orb: %s" % [d["desc"], Alchemy.INFUSE[it["id"]]["desc"]]}
+	return {}
+
+
+func interact() -> void:
+	var n := interact_target()
+	if n == null:
 		return
+	if n is Pickup:
+		_take_gun(n)
+		return
+	var pr: Prop = n
+	match pr.kind:
+		"bench", "cauldron":
+			open_station.emit(pr.kind)
+		"font":
+			player.heal(player.max_hp)
+			pr.used = true
+			GameState.say("The blessed water restores you.", Color(0.7, 0.85, 1.0))
+			fx.burst(player.center(), Color(0.7, 0.85, 1.0), 20, 50.0, 0.8, -0.3)
+		"perk":
+			GameState.add_perk(pr.item["id"])
+			player.max_hp = GameState.max_hp
+			player.hp = GameState.hp
+			GameState.say("Relic taken: " + Perks.DEFS[pr.item["id"]]["name"], Color(0.85, 0.6, 1.0))
+			for other in interactables:
+				if other.kind == "perk" and not other.used:
+					other.used = true
+					fx.burst(other.position, Color(0.6, 0.4, 0.8), 12, 40.0, 0.6)
+		"shop":
+			_buy(pr)
+
+
+func _buy(pr: Prop) -> void:
+	var it: Dictionary = pr.item
+	if GameState.gold < it["price"]:
+		GameState.say("Not enough gold.", Color(0.8, 0.4, 0.3))
+		return
+	match it["type"]:
+		"attachment":
+			GameState.bag.append(it["id"])
+			GameState.say("Bought %s — fit it at the Gunsmith's Bench." % Attachments.get_def(it["id"])["name"], UiKit.BRASS)
+		"gun":
+			if not GameState.add_gun(it["gun"]):
+				GameState.say("You carry 4 guns already. Scrap one at the bench.", Color(0.8, 0.4, 0.3))
+				return
+			GameState.say("Bought the " + it["gun"]["name"], UiKit.BRASS)
+		"potion":
+			if not GameState.add_potion(it["id"]):
+				GameState.say("Your potion belt is full.", Color(0.8, 0.4, 0.3))
+				return
+			GameState.say("Bought " + Alchemy.potion_name(it["id"]), UiKit.BRASS)
+	GameState.gold -= it["price"]
+	pr.used = true
+	fx.burst(pr.position + Vector2(0, -10), Color(1.0, 0.85, 0.4), 14, 50.0, 0.6, -0.2)
+	GameState.changed.emit()
+
+
+func _take_gun(pk: Pickup) -> void:
 	var g: Dictionary = pk.gun_data
 	if GameState.add_gun(g):
 		GameState.select_gun(GameState.guns.size() - 1)

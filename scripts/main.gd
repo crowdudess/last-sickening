@@ -18,7 +18,7 @@ func _ready() -> void:
 	container = SubViewportContainer.new()
 	container.stretch = true
 	container.stretch_shrink = VIEW_SHRINK
-	container.set_anchors_preset(Control.PRESET_FULL_RECT)
+	container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	container.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(container)
 	viewport = SubViewport.new()
@@ -31,14 +31,14 @@ func _ready() -> void:
 	ui.layer = 10
 	add_child(ui)
 	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = UiKit.make_theme()
 	ui.add_child(root)
 	ui.set_meta("root", root)
 
 	pause_label = UiKit.label("PAUSED — Esc to resume", 32, UiKit.BRASS)
-	pause_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	pause_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pause_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	pause_label.visible = false
@@ -133,13 +133,13 @@ func show_title() -> void:
 	_clear_screen()
 	_set_cursor(false)
 	var s := Control.new()
-	s.set_anchors_preset(Control.PRESET_FULL_RECT)
+	s.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
 	bg.color = Color("0b0a0e")
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	s.add_child(bg)
 	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	s.add_child(center)
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -177,7 +177,7 @@ func _new_run() -> void:
 var loading := false
 
 
-func start_level() -> void:
+func start_level(hub: bool = false) -> void:
 	if loading:
 		return
 	loading = true
@@ -187,21 +187,21 @@ func start_level() -> void:
 	_set_cursor(false)
 	# Big levels take a moment to carve: show a card first.
 	var card := Control.new()
-	card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
 	bg.color = Color("0b0a0e")
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	card.add_child(bg)
 	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	card.add_child(center)
 	var v := VBoxContainer.new()
 	center.add_child(v)
-	var biome := LevelGen.biome_title(LevelGen.biome_of(GameState.depth))
+	var biome := "The Sanctuary" if hub else LevelGen.biome_title(LevelGen.biome_of(GameState.depth))
 	var t := UiKit.label(biome, 40, UiKit.BRASS)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
-	var st := UiKit.label("Depth %d — descending..." % GameState.depth, 20, UiKit.DIM)
+	var st := UiKit.label(("A moment's rest before depth %d..." if hub else "Depth %d — descending...") % GameState.depth, 20, UiKit.DIM)
 	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(st)
 	_ui_root().add_child(card)
@@ -211,19 +211,23 @@ func start_level() -> void:
 	var lv := Level.new()
 	viewport.add_child(lv)
 	var t0 := Time.get_ticks_msec()
-	lv.build(GameState.depth)
+	lv.build(GameState.depth, hub)
 	print("Level %d (%s) generated in %d ms" % [GameState.depth, lv.biome, Time.get_ticks_msec() - t0])
 	level = lv
 	_clear_screen()
 	loading = false
 	level.completed.connect(_on_level_completed)
 	level.player_died.connect(_on_player_died)
+	level.open_station.connect(open_station)
 	hud = Hud.new()
 	hud.level = level
 	_ui_root().add_child(hud)
 	_ui_root().move_child(pause_label, -1)
 	_set_cursor(true)
-	if not level.intro_running():
+	if hub:
+		GameState.say("The Sanctuary — shop, relic shrine, healing font, cauldron & bench", UiKit.BRASS)
+		GameState.say("Take the glowing portal on the right to descend to depth %d." % GameState.depth, UiKit.DIM)
+	elif not level.intro_running():
 		GameState.say("%s — Depth %d" % [LevelGen.biome_title(level.biome), GameState.depth], UiKit.BRASS)
 	GameState.changed.emit()
 
@@ -239,19 +243,37 @@ func _end_level() -> void:
 
 func _on_level_completed() -> void:
 	GameState.hp = level.player.hp
-	GameState.depth += 1
-	call_deferred("show_apothecary")
+	if level.is_hub:
+		call_deferred("start_level", false)
+	else:
+		GameState.depth += 1
+		call_deferred("start_level", true)
 
 
-func show_apothecary() -> void:
-	_end_level()
-	_clear_screen()
+## Cauldron / gunsmith's bench in the Sanctuary: opens over the paused game.
+func open_station(_kind: String) -> void:
+	if screen != null:
+		return
+	get_tree().paused = true
 	_set_cursor(false)
 	var a := Apothecary.new()
 	_ui_root().add_child(a)
 	a.open(GameState.depth)
-	a.descend.connect(start_level)
+	a.closed.connect(_close_station)
 	screen = a
+	if hud != null:
+		hud.visible = false
+
+
+func _close_station() -> void:
+	_clear_screen()
+	if hud != null:
+		hud.visible = true
+	get_tree().paused = false
+	_set_cursor(true)
+	if level != null and level.player != null:
+		level.player.hp = GameState.hp
+		level.player.max_hp = GameState.max_hp
 
 
 func _on_player_died() -> void:
@@ -262,13 +284,13 @@ func show_death() -> void:
 	_clear_screen()
 	_set_cursor(false)
 	var s := Control.new()
-	s.set_anchors_preset(Control.PRESET_FULL_RECT)
+	s.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
 	bg.color = Color(0.04, 0.0, 0.0, 0.85)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	s.add_child(bg)
 	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	s.add_child(center)
 	var v := VBoxContainer.new()
 	v.custom_minimum_size = Vector2(600, 0)

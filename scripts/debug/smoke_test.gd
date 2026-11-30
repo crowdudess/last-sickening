@@ -109,25 +109,69 @@ func _process(delta: float) -> void:
 				step = 5
 				t = 0.0
 		5:
-			if t > 1.0 and main.screen != null:
+			# Sanctuary: wait for it to load.
+			if main.level == null or not main.level.is_hub or not _settled():
+				return
+			if not has_meta("hub_shot"):
+				set_meta("hub_shot", true)
+				GameState.gold = 600
+				_shot("05a_sanctuary")
+				t = 0.0
+				return
+			var lv: Level = main.level
+			var shops := lv.interactables.filter(func(p): return p.kind == "shop")
+			var perks := lv.interactables.filter(func(p): return p.kind == "perk")
+			var font = lv.interactables.filter(func(p): return p.kind == "font")[0]
+			var bench = lv.interactables.filter(func(p): return p.kind == "bench")[0]
+			if t > 0.2 and not has_meta("s1"):
+				set_meta("s1", true)
+				lv.player.place(shops[0].position + Vector2(0, 6))
+			elif t > 0.6 and not has_meta("s2"):
+				set_meta("s2", true)
+				_shot("05b_shop_prompt")
+				lv.interact()
+				lv.player.place(shops[4].position + Vector2(0, 6))
+			elif t > 1.0 and not has_meta("s3"):
+				set_meta("s3", true)
+				_shot("05c_gun_prompt")
+				lv.player.place(perks[1].position + Vector2(0, 20))
+			elif t > 1.4 and not has_meta("s4"):
+				set_meta("s4", true)
+				_shot("05d_relic_prompt")
+				lv.interact()
+				print("[smoke] relics: ", GameState.perks)
+				lv.player.place(font.position + Vector2(0, 8))
+			elif t > 1.8 and not has_meta("s5"):
+				set_meta("s5", true)
+				lv.interact()
+				lv.player.place(bench.position)
+			elif t > 2.2 and not has_meta("s6"):
+				set_meta("s6", true)
+				_shot("05e_bench_prompt")
+				lv.interact()
+			elif t > 2.6 and main.screen != null:
 				GameState.add_ingredient("vinegar_salts")
-				_shot("05_apothecary")
+				_shot("06_bench_screen")
 				var a: Apothecary = main.screen
 				a._add_to_cauldron("garlic")
 				a._add_to_cauldron("wormwood")
 				a._on_brew()
 				a._click_bag(0)
-				a._click_slot(3)
+				a._click_slot(0)
 				step = 6
 				t = 0.0
 		6:
 			if t > 0.5:
-				_shot("06_brewed")
+				_shot("06b_brewed")
 				main.screen._on_descend()
+				var lv: Level = main.level
+				lv.player.place(lv.get_children().filter(func(c): return c is Prop and c.kind == "exit")[0].position + Vector2(0, 8))
 				level_frames = 0
 				step = 7
 				t = 0.0
 		7:
+			if main.level != null and main.level.is_hub:
+				return
 			if _settled():
 				_shot("07_sewers_depth2")
 				GameState.depth = 3

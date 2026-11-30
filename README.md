@@ -23,6 +23,15 @@ Each level is 1280×1920 pixels (about 7 screens tall). You start at the top and
 the exit hatch is at the bottom. Only the area around the camera is simulated, and
 monsters far away sleep, so big levels stay fast.
 
+### The Sanctuary (between every level)
+Walk up to anything and press **E**. A panel shows a picture of the item, what
+it is, and exactly what it does.
+- **Shop pedestals.** Four gun attachments, one random gun and one potion. Prices are shown in gold above each one.
+- **Relic shrine.** Three random relics float above an altar of skulls. Take one and keep it for the whole run; the other two crumble. Relics: Iron Lungs, Salamander Blood, Great Boiler, Leech Beak, Waxed Leather Coat, Quick Hands, Ether Well, Ricochet Faith, Exploding Corpses, Reinforced Beak, Grave Robber's Luck, Alchemist's Thrift, Swift Feet and Extra Vial.
+- **Healing font.** Drink once for a full heal.
+- **Cauldron and Gunsmith's Bench.** Open the brewing and gun-editing screen. Every attachment has a pixel-art icon. Hovering over one explains exactly how it changes the gun: damage, speed, explosions, bounces, ether cost and cast delay.
+- **The portal** on the right takes you to the next depth.
+
 ### Armouries and looted guns
 Every level has gun vaults: red-brick halls with three guns on pedestals under a
 crimson banner. A few more guns lie around the level, and the Peddler sells two.
@@ -53,8 +62,8 @@ The exhaust puffs real steam into the world, which rises and condenses into wate
 The boiler refills when you stand on the ground. Phlogiston Draught keeps it from
 running dry.
 
-Between depths you rest at **the Apothecary**: you brew potions from ingredients
-you collected and rebuild your gun by linking attachments together.
+After every level's portal you arrive at **the Sanctuary**, a candlelit chapel
+you walk around in, before you go down to the next depth.
 
 ## Running
 

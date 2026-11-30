@@ -189,8 +189,70 @@ static func gun_summary(g: Dictionary) -> String:
 	var orb := ""
 	if g["orb"] != "":
 		orb = "  ·  orb: %s (%d)" % [Alchemy.potion_name(g["orb"]), g["charges"]]
-	return "%s — %d slots [%s]\ncast %.2fs · reload %.2fs · ether %d (+%d/s) · spread %.1f°%s" % [
-		g["name"], g["slots"].size(), " ".join(abbrs), g["cast_delay"], g["recharge"], int(g["ether"]), int(g["regen"]), g["spread"], orb]
+	var names: PackedStringArray = []
+	for id in g["slots"]:
+		if id != "":
+			names.append(DEFS[id]["name"])
+	return "%d slots: %s\ncast %.2fs · reload %.2fs · ether %d (+%d/s) · spread %.1f°%s" % [
+		g["slots"].size(), ", ".join(names) if not names.is_empty() else "empty", g["cast_delay"], g["recharge"], int(g["ether"]), int(g["regen"]), g["spread"], orb]
+
+
+## Plain-language explanation of exactly what an attachment does to the gun.
+static func describe(id: String) -> String:
+	var d := get_def(id)
+	var lines: PackedStringArray = []
+	match d["kind"]:
+		"round":
+			var p: Dictionary = d["proj"]
+			lines.append("ROUND — fires a projectile when the chain reaches it.")
+			var parts: PackedStringArray = []
+			parts.append("%d damage" % int(p.get("damage", 0)))
+			if p.get("count", 1) > 1:
+				parts.append("%d pellets" % p["count"])
+			parts.append("speed %d" % int(p.get("speed", 0)))
+			if p.get("gravity", 0.0) > 0.0:
+				parts.append("arcs downward")
+			lines.append("• " + ", ".join(parts))
+			if p.get("explode", 0) > 4:
+				lines.append("• Explodes (radius %d), breaks terrain up to hardness %d" % [p["explode"], p.get("power", 1)])
+			elif p.get("explode", 0) > 0:
+				lines.append("• Chips soft earth where it lands")
+			if p.get("dig", 0) > 0:
+				lines.append("• Bores a tunnel through rock as it flies")
+			if p.has("spawn_mat"):
+				lines.append("• Leaves %s where it lands" % Mat.name_of(p["spawn_mat"]).to_lower())
+			if p.get("pierce", 0) > 0:
+				lines.append("• Passes through %d monsters" % p["pierce"])
+			if p.has("holy"):
+				lines.append("• x%.0f damage against plague monsters" % p["holy"])
+			if p.has("leech"):
+				lines.append("• Heals you %d per hit" % int(p["leech"]))
+			if p.get("ignite", false):
+				lines.append("• Sets things alight")
+		"barrel":
+			lines.append("BARREL — the next %d rounds in the chain fire at the same time." % d["count"])
+		"coupler":
+			lines.append("COUPLER — links the next two rounds: the first carries the second inside it, and the second fires from wherever the first one hits.")
+		"fitting":
+			lines.append("FITTING — changes the next round in the chain:")
+			var m: Dictionary = d["mods"]
+			if m.has("speed_mul"): lines.append("• Speed x%.1f" % m["speed_mul"])
+			if m.has("damage_add"): lines.append("• +%d damage" % int(m["damage_add"]))
+			if m.has("damage_mul"): lines.append("• Damage x%.1f" % m["damage_mul"])
+			if m.has("spread_add"): lines.append("• Spread %+d°" % int(m["spread_add"]))
+			if m.has("explode_add"): lines.append("• Explosion radius +%d" % m["explode_add"])
+			if m.has("bounce_add"): lines.append("• Bounces off walls %d times" % m["bounce_add"])
+			if m.has("life_mul"): lines.append("• Flies %d%% longer" % int((m["life_mul"] - 1.0) * 100))
+			if m.has("gravity_add"): lines.append("• Drops faster")
+			if m.get("homing", false): lines.append("• Curves toward the nearest monster")
+			if m.has("trail"): lines.append("• Leaves a trail of fire")
+			if m.get("ignite", false): lines.append("• Sets monsters alight")
+	var dl: float = d.get("delay", 0.0)
+	var cost_line := "Ether cost %d" % d["cost"]
+	if dl != 0.0:
+		cost_line += "  ·  cast delay %+.2fs (%s)" % [dl, "faster" if dl < 0.0 else "slower"]
+	lines.append(cost_line)
+	return "\n".join(lines)
 
 
 static func get_def(id: String) -> Dictionary:

@@ -20,6 +20,7 @@ var known_recipes := {}        # recipe key -> potion id
 var guns: Array = []           # gun dictionaries, see Attachments.new_gun()
 var current_gun := 0
 var bag: Array = []            # spare attachments
+var perks: Array = []          # relic ids taken at Sanctuary shrines
 
 
 func reset_run() -> void:
@@ -34,6 +35,7 @@ func reset_run() -> void:
 	potions = ["theriac", "", "", ""]
 	selected_potion = 0
 	known_recipes = {}
+	perks = []
 	bag = ["brimstone", "twin_barrel", "quarry_chisel"]
 	var g := Attachments.new_gun("pepperbox")
 	g["name"] = "Your Rusty Pepperbox"
@@ -41,6 +43,25 @@ func reset_run() -> void:
 	guns = [g]
 	current_gun = 0
 	changed.emit()
+
+
+func has_perk(id: String) -> bool:
+	return perks.has(id)
+
+
+func add_perk(id: String) -> void:
+	perks.append(id)
+	match id:
+		"thick_hide":
+			max_hp += 30.0
+			hp = minf(max_hp, hp + 30.0)
+		"extra_vial":
+			potions.append("")
+	changed.emit()
+
+
+func orb_charges() -> int:
+	return Alchemy.ORB_CHARGES * (2 if has_perk("thrift") else 1)
 
 
 func gun() -> Dictionary:

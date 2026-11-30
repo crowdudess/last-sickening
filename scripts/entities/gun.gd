@@ -99,6 +99,8 @@ func cast(damage_mult: float) -> Array:
 		return []
 	ether -= cost
 	delay *= inf.get("delay_mul", 1.0)
+	var haste := 0.8 if GameState.has_perk("quick_hands") else 1.0
+	delay *= haste
 	if not inf.is_empty():
 		data["charges"] -= 1
 		if data["charges"] <= 0:
@@ -106,7 +108,7 @@ func cast(damage_mult: float) -> Array:
 			GameState.say("The orb runs dry.", Color(0.7, 0.7, 0.6))
 	if wrapped:
 		data["deck"] = 0
-		cooldown = maxf(delay, 0.03) + data["recharge"]
+		cooldown = maxf(delay, 0.03) + data["recharge"] * haste
 		recharging = true
 	else:
 		cooldown = maxf(delay, 0.03)
@@ -144,5 +146,7 @@ func _params(d: Dictionary, mods: Array, damage_mult: float, inf: Dictionary) ->
 			p["spawn_count"] = mm["spawn_count"]
 	if not inf.is_empty():
 		p["infused"] = data["orb"]
+	if GameState.has_perk("ricochet_faith"):
+		p["bounce"] = p.get("bounce", 0) + 1
 	p["damage"] *= damage_mult
 	return p

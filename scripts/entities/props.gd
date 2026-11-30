@@ -6,7 +6,18 @@ extends Node2D
 signal arrived
 
 var level: Level
-var kind := "lantern"   # lantern | torch | candle | exit | carriage | banner
+var kind := "lantern"   # lantern | torch | candle | exit | carriage | banner | bench | cauldron | font | shop | perk
+var item: Dictionary = {}   # shop: {type, id, gun, price}; perk: {id}
+var used := false
+
+const DIGITS := {
+	"0": ["111", "101", "101", "101", "111"], "1": ["010", "110", "010", "010", "111"],
+	"2": ["111", "001", "111", "100", "111"], "3": ["111", "001", "111", "001", "111"],
+	"4": ["101", "101", "111", "001", "001"], "5": ["111", "100", "111", "001", "111"],
+	"6": ["111", "100", "111", "101", "111"], "7": ["111", "001", "010", "010", "010"],
+	"8": ["111", "101", "111", "101", "111"], "9": ["111", "101", "111", "001", "111"],
+	"g": ["000", "111", "101", "111", "001"],
+}
 var t := 0.0
 var seed_ := 0.0
 
@@ -54,6 +65,19 @@ func _process(delta: float) -> void:
 			_carriage(delta)
 		"banner":
 			level.add_light(position + Vector2(0, 10), 90.0, Color(1.0, 0.7, 0.4), 0.7)
+		"cauldron":
+			level.add_light(position + Vector2(0, -6), 60.0, Color(0.6, 1.0, 0.4), 0.8)
+			if randi() % 6 == 0:
+				level.fx.spawn(position + Vector2(randf_range(-5, 5), -10), Vector2(randf_range(-4, 4), -18), Color(0.6, 0.9, 0.3, 0.7), 0.8, 0, -0.1)
+		"bench":
+			level.add_light(position + Vector2(0, -14), 45.0, Color(1.0, 0.8, 0.5), 0.6)
+		"font":
+			level.add_light(position, 70.0, Color(0.6, 0.8, 1.0) if not used else Color(0.3, 0.35, 0.4), 0.9 if not used else 0.3)
+			if not used and randi() % 8 == 0:
+				level.fx.spawn(position + Vector2(randf_range(-9, 9), 2), Vector2(0, -15), Color(0.8, 0.9, 1.0, 0.8), 0.7, 0, -0.1)
+		"shop", "perk":
+			var c := Color(1.0, 0.85, 0.5) if kind == "shop" else Color(0.85, 0.6, 1.0)
+			level.add_light(position + Vector2(0, -8), 36.0, c, 0.75)
 	queue_redraw()
 
 
@@ -95,6 +119,47 @@ func _draw() -> void:
 			draw_rect(Rect2(-1, -1, 2, 2), Color(0.9, 1.0, 0.9))
 		"carriage":
 			_draw_carriage()
+		"bench":
+			# Gunsmith's bench: oak table, vise, a half-built gun and tools.
+			draw_rect(Rect2(-14, -10, 28, 3), Color("5a3a20"))
+			draw_rect(Rect2(-13, -7, 2, 7), Color("3a2414"))
+			draw_rect(Rect2(11, -7, 2, 7), Color("3a2414"))
+			draw_rect(Rect2(-10, -14, 4, 4), Color("4a4c56"))
+			draw_rect(Rect2(-9, -16, 2, 2), Color("6a6c76"))
+			draw_texture(Sprites.gun_tex("blunderbuss", Color.BLACK, false), Vector2(-3, -15))
+			draw_rect(Rect2(8, -12, 1, 2), Color("8a8a98"))
+			draw_rect(Rect2(10, -13, 2, 3), Color("c8a858"))
+		"cauldron":
+			# Black iron cauldron bubbling green over embers.
+			for k in 5:
+				draw_rect(Rect2(-6 + k * 3, -2, 2, 2), Color(1.0, 0.4 + 0.3 * sin(t * 6.0 + k), 0.1))
+			draw_rect(Rect2(-9, -12, 18, 9), Color("1a1a20"))
+			draw_rect(Rect2(-10, -13, 20, 2), Color("2a2a32"))
+			draw_rect(Rect2(-8, -13, 16, 1), Color(0.5, 0.85, 0.25))
+			for k in 3:
+				var bx := -6 + k * 5 + int(sin(t * 3.0 + k * 2.0) * 1.5)
+				draw_rect(Rect2(bx, -15 - int(fmod(t * 4.0 + k, 3.0)), 2, 2), Color(0.6, 0.95, 0.35, 0.8))
+			draw_rect(Rect2(-8, -3, 2, 3), Color("1a1a20"))
+			draw_rect(Rect2(6, -3, 2, 3), Color("1a1a20"))
+		"font":
+			# Stone cross above the healing basin.
+			draw_rect(Rect2(-1, -22, 3, 13), Color("6a6870"))
+			draw_rect(Rect2(-5, -18, 11, 3), Color("6a6870"))
+			if not used:
+				draw_rect(Rect2(0, -21, 1, 11), Color("b8d0ff"))
+		"shop":
+			if used:
+				return
+			var bob := roundf(sin(t * 2.5 + seed_) * 1.5)
+			var tex: Texture2D = _item_texture()
+			draw_texture(tex, Vector2(-tex.get_width() / 2, -tex.get_height() - 3 + bob))
+			_draw_price(Vector2(0, -tex.get_height() - 11), item["price"], Color(1.0, 0.85, 0.3) if GameState.gold >= item["price"] else Color(0.6, 0.3, 0.25))
+		"perk":
+			if used:
+				return
+			var bob := roundf(sin(t * 2.0 + seed_) * 2.0)
+			draw_rect(Rect2(-7, -7 + bob, 14, 14), Color(0.25, 0.12, 0.35, 0.6))
+			draw_texture(Icons.perk(item["id"]), Vector2(-5, -5 + bob))
 		"banner":
 			# Armoury banner: crimson cloth with two crossed brass guns.
 			var sway := sin(t * 1.3 + seed_) * 0.6
@@ -165,3 +230,29 @@ func _wheel(c: Vector2, r: float, gold: Color) -> void:
 		var a := wheel_angle + k * PI / 4.0
 		draw_line(c - Vector2(cos(a), sin(a)) * (r - 1.0), c + Vector2(cos(a), sin(a)) * (r - 1.0), Color("3a2a1a"))
 	draw_rect(Rect2(c - Vector2(1, 1), Vector2(2, 2)), gold)
+
+
+func _item_texture() -> Texture2D:
+	match item["type"]:
+		"attachment":
+			return Icons.attachment(item["id"])
+		"gun":
+			var g: Dictionary = item["gun"]
+			var orb: String = g["orb"]
+			return Sprites.gun_tex(g["frame"], Color.html(Alchemy.POTIONS[orb]["color"]) if orb != "" else Color.BLACK, orb != "")
+		"potion":
+			return Sprites.flask(Color.html(Alchemy.POTIONS[item["id"]]["color"]))
+	return Sprites.herb(Color.html(Alchemy.INGREDIENTS[item["id"]]["color"]))
+
+
+## Price in a tiny pixel font, centred on `at`.
+func _draw_price(at: Vector2, price: int, c: Color) -> void:
+	var txt := str(price) + "g"
+	var x := at.x - (txt.length() * 4 - 1) / 2.0
+	for ch in txt:
+		var rows: Array = DIGITS.get(ch, DIGITS["0"])
+		for yy in 5:
+			for xx in 3:
+				if rows[yy][xx] == "1":
+					draw_rect(Rect2(floor(x) + xx, at.y + yy, 1, 1), c)
+		x += 4

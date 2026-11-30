@@ -84,6 +84,10 @@ func die() -> void:
 	dead = true
 	GameState.kills += 1
 	var c := center()
+	if GameState.has_perk("leech_beak") and level.player != null and not level.player.dead:
+		level.player.heal(4.0)
+	if GameState.has_perk("exploding_corpses") and type != "bloater":
+		level.call_deferred("explode", c, 8, 22.0, 3, 0.2, true)
 	if type == "bloater":
 		level.world.spawn_blob(int(c.x), int(c.y), Mat.PLAGUE, 70, 9.0)
 		level.world.spawn_blob(int(c.x), int(c.y) - 4, Mat.MIASMA, 50, 10.0)
@@ -100,7 +104,7 @@ func die() -> void:
 	for dr in def["drops"]:
 		if randf() < dr[1]:
 			level.spawn_pickup("ingredient", dr[0], 1, c)
-	var g: int = def["gold"]
+	var g: int = int(def["gold"] * (1.5 if GameState.has_perk("greed") else 1.0))
 	if g > 0:
 		level.spawn_pickup("gold", "", g + randi() % (g + 1), c)
 	level.enemies.erase(self)

@@ -49,6 +49,7 @@ static func biome_of(d: int) -> String:
 
 static func biome_title(b: String) -> String:
 	match b:
+		"hub": return "The Sanctuary"
 		"sewers": return "The Sewers"
 		"catacombs": return "The Catacombs"
 	return "The Plague Pits"
@@ -64,6 +65,76 @@ static func monster_table(b: String, d: int) -> Array:
 		"catacombs":
 			return [["risen", 32], ["victim", 14], ["rat", 14], ["flagellant", 14], ["bloater", 10], ["crow", 6]]
 	return [["rat", 18], ["victim", 16], ["crow", 12], ["bloater", 14], ["toad", 12], ["flagellant", 14], ["risen", 14]]
+
+
+const HUB_W := 760
+const HUB_H := 300
+
+
+## The Sanctuary between depths: a candlelit chapel with the gunsmith's bench,
+## cauldron, healing font, shop pedestals, relic shrine and the way down.
+static func generate_hub(world: PixelWorld, r: RandomNumberGenerator) -> Dictionary:
+	var g := LevelGen.new()
+	return g._run_hub(world, r)
+
+
+func _run_hub(world: PixelWorld, r: RandomNumberGenerator) -> Dictionary:
+	W = world.W
+	H = world.H
+	rng = r
+	biome = "hub"
+	mats.resize(W * H)
+	grain = _noise_bytes(rng.randi(), 0.12, 2, FastNoiseLite.TYPE_VALUE)
+	_base_rock(255, 140)
+	var fy := 200
+	_vault(14, W - 14, fy, 140, Mat.BRICK, 8, 60)
+	# Floor of cobbles.
+	_fill_rect(Rect2i(14, fy + 1, W - 28, 4), Mat.COBBLE)
+	spawn = Vector2i(44, fy)
+	exit = Vector2i(W - 40, fy)
+	var info := {}
+	# Workstations on the left.
+	info["bench"] = Vector2(100, fy)
+	info["cauldron"] = Vector2(150, fy)
+	# Healing font: a stone basin full of clear water.
+	var fx := 215
+	_fill_rect(Rect2i(fx - 12, fy - 7, 25, 8), Mat.COBBLE)
+	_fill_rect(Rect2i(fx - 10, fy - 7, 21, 6), Mat.AIR)
+	info["font"] = Vector2(fx, fy - 8)
+	# Shop: six pedestals.
+	var shop: Array = []
+	for k in 6:
+		var px := 290 + k * 44
+		_fill_rect(Rect2i(px - 6, fy - 5, 13, 6), Mat.BRICK)
+		shop.append(Vector2(px, fy - 6))
+		candles.append(Vector2(px + 9, fy))
+	info["shop"] = shop
+	# Relic shrine on a raised dais.
+	var dx := 600
+	_fill_rect(Rect2i(dx - 50, fy - 5, 100, 6), Mat.OSSUARY)
+	_fill_rect(Rect2i(dx - 40, fy - 9, 80, 4), Mat.OSSUARY)
+	var perks_at: Array = []
+	for k in 3:
+		perks_at.append(Vector2(dx - 26 + k * 26, fy - 22))
+	info["perks"] = perks_at
+	candles.append(Vector2(dx - 44, fy - 6))
+	candles.append(Vector2(dx + 44, fy - 6))
+	for tx in [70, 250, 470, 690]:
+		torches.append(Vector2(tx, fy - 60))
+	armories.append(Vector2i(560, fy - 110))
+	armories.append(Vector2i(250, fy - 110))
+	world.load_cells(mats, _shades())
+	world.spawn_blob(fx, fy - 4, Mat.WATER, 90, 6.0)
+	info.merge({
+		"biome": "hub",
+		"spawn": Vector2(spawn),
+		"exit": Vector2(exit.x, exit.y - 8),
+		"enemies": [], "items": [], "crypts": [], "lanterns": [],
+		"torches": torches, "candles": candles, "surface_y": -1,
+		"carriage": Vector2(-1, -1), "perches": [], "armories": armories,
+		"armory_guns": [], "loose_guns": [],
+	})
+	return info
 
 
 static func generate(world: PixelWorld, d: int, r: RandomNumberGenerator) -> Dictionary:

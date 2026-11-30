@@ -1,8 +1,8 @@
 class_name Apothecary
 extends Control
-## The safe room between depths: brew potions, rebuild the gun, trade with the peddler.
+## Cauldron & gunsmith's bench screen, opened from the Sanctuary.
 
-signal descend
+signal closed
 
 var held := ""
 var shop: Array = []         # [{type, id, price, sold}]
@@ -23,20 +23,21 @@ var chain_row: HFlowContainer
 var held_label: Label
 var bag_flow: HFlowContainer
 var shop_box: VBoxContainer
+var relic_box: VBoxContainer
 var belt_row: HBoxContainer
 var gold_label: Label
 var desc: Label
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
 	bg.color = Color("0e0c10")
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
 	var root := VBoxContainer.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.offset_left = 24
 	root.offset_right = -24
 	root.offset_top = 16
@@ -69,12 +70,12 @@ func _ready() -> void:
 	root.add_child(foot)
 	var dp := PanelContainer.new()
 	dp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dp.custom_minimum_size = Vector2(0, 64)
+	dp.custom_minimum_size = Vector2(0, 84)
 	foot.add_child(dp)
 	desc = UiKit.label("Hover over anything to read about it.", 17, UiKit.INK)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dp.add_child(desc)
-	var go := UiKit.button("  DESCEND  ▼  ", _on_descend, 26)
+	var go := UiKit.button("  Back to the Sanctuary  ", _on_descend, 22)
 	go.custom_minimum_size = Vector2(240, 64)
 	foot.add_child(go)
 
@@ -87,7 +88,7 @@ func open(depth: int) -> void:
 	cauldron.clear()
 	healed = false
 	last_brew = ""
-	_roll_shop(depth)
+	shop.clear()
 	refresh()
 
 
@@ -163,11 +164,14 @@ func _workbench_panel() -> Control:
 
 
 func _peddler_panel() -> Control:
-	var pv := _panel("The Peddler", 400)
+	var pv := _panel("Relics & Belt", 400)
 	var v: VBoxContainer = pv[1]
 	shop_box = VBoxContainer.new()
 	shop_box.add_theme_constant_override("separation", 4)
 	v.add_child(shop_box)
+	relic_box = VBoxContainer.new()
+	relic_box.add_theme_constant_override("separation", 6)
+	v.add_child(relic_box)
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(sp)
@@ -324,6 +328,24 @@ func refresh() -> void:
 		_hover(l, tip)
 		row.add_child(b)
 		shop_box.add_child(row)
+	# relics
+	UiKit.clear(relic_box)
+	if GameState.perks.is_empty():
+		relic_box.add_child(UiKit.label("No relics yet — take one at the Sanctuary shrine.", 14, UiKit.DIM))
+	for pid in GameState.perks:
+		var row := HBoxContainer.new()
+		var tr := TextureRect.new()
+		tr.texture = Icons.perk(pid)
+		tr.custom_minimum_size = Vector2(32, 32)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		row.add_child(tr)
+		var l := UiKit.label(Perks.DEFS[pid]["name"], 15, Color("d0a0ff"))
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(l)
+		row.mouse_filter = Control.MOUSE_FILTER_PASS
+		_hover(row, Perks.DEFS[pid]["name"] + " — " + Perks.DEFS[pid]["desc"])
+		relic_box.add_child(row)
 	# belt
 	UiKit.clear(belt_row)
 	for i in GameState.potions.size():
@@ -341,8 +363,10 @@ func refresh() -> void:
 
 func _attachment_chip(id: String, cb: Callable, w: int) -> Button:
 	var d := Attachments.get_def(id)
-	var b := UiKit.chip(d["abbr"], Color.html(d["color"]), cb, "", w)
-	_hover(b, "%s [%s] — %s  (ether cost %d, delay %+.2fs)" % [d["name"], Attachments.kind_label(d["kind"]), d["desc"], d["cost"], d.get("delay", 0.0)])
+	var b := UiKit.chip("", Color.html(d["color"]), cb, "", w)
+	b.icon = Icons.attachment(id)
+	b.expand_icon = true
+	_hover(b, "%s — %s\n%s" % [d["name"], d["desc"], Attachments.describe(id).replace("\n", "   ")])
 	return b
 
 
@@ -492,4 +516,4 @@ func _on_descend() -> void:
 	for id in cauldron:
 		GameState.add_ingredient(id)
 	cauldron.clear()
-	descend.emit()
+	closed.emit()

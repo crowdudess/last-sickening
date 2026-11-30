@@ -90,10 +90,12 @@ func heal(n: float) -> void:
 func take_damage(amount: float, type: String = "", knock: Vector2 = Vector2.ZERO) -> void:
 	if dead or frozen:
 		return
-	if (type == "plague") and has_effect("ward"):
+	if type == "plague" and (has_effect("ward") or GameState.has_perk("iron_lungs")):
 		return
-	if (type == "fire") and has_effect("fireproof"):
+	if type == "fire" and (has_effect("fireproof") or GameState.has_perk("salamander_blood")):
 		return
+	if type == "contact" and GameState.has_perk("plague_mask"):
+		amount *= 0.5
 	if type == "contact":
 		if invuln > 0.0:
 			return
@@ -127,7 +129,7 @@ func _physics_process(delta: float) -> void:
 	invuln = maxf(0.0, invuln - delta)
 	flash = maxf(0.0, flash - delta)
 
-	var speed := SPEED * (1.5 if has_effect("haste") else 1.0)
+	var speed := SPEED * (1.5 if has_effect("haste") else 1.0) * (1.25 if GameState.has_perk("swift_feet") else 1.0)
 	var mv := Input.get_axis("move_left", "move_right")
 	var accel := 900.0 if on_floor else 520.0
 	vel.x = move_toward(vel.x, mv * speed, accel * delta)
@@ -139,7 +141,7 @@ func _physics_process(delta: float) -> void:
 		thrusting = true
 		vel.y = maxf(vel.y - FLY_ACCEL * delta, -FLY_MAX)
 		if not has_effect("flight"):
-			flight = maxf(0.0, flight - delta * STEAM_BURN)
+			flight = maxf(0.0, flight - delta * STEAM_BURN * (0.5 if GameState.has_perk("big_boiler") else 1.0))
 		_steam_exhaust()
 	elif up_held and not on_floor and flight <= 0.0:
 		hiss_t -= delta
@@ -162,7 +164,7 @@ func _physics_process(delta: float) -> void:
 	for n in 4:
 		if Input.is_action_just_pressed("gun_%d" % (n + 1)):
 			GameState.select_gun(n)
-	var regen := 3.0 if has_effect("ether") else 1.0
+	var regen := (3.0 if has_effect("ether") else 1.0) * (1.5 if GameState.has_perk("ether_well") else 1.0)
 	for g in guns:
 		g.update(delta, regen)
 	if Input.is_action_pressed("fire") and gun.ready_to_fire():
@@ -189,7 +191,7 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("load_orb"):
 		load_orb()
 	if Input.is_action_just_pressed("interact"):
-		level.try_take_gun()
+		level.interact()
 
 	_environment(delta)
 	_animate(delta)
@@ -199,7 +201,7 @@ func _environment(delta: float) -> void:
 	var env := sample_env()
 	if env[0] > 0.0:
 		take_damage(env[0] * 14.0 * delta, "fire")
-		if not has_effect("fireproof"):
+		if not has_effect("fireproof") and not GameState.has_perk("salamander_blood"):
 			burning = maxf(burning, 1.5)
 	if env[1] > 0.0:
 		take_damage(env[1] * 22.0 * delta, "acid")
@@ -207,7 +209,7 @@ func _environment(delta: float) -> void:
 		take_damage(env[2] * 9.0 * delta, "plague")
 	if burning > 0.0:
 		burning -= delta
-		if has_effect("fireproof") or in_liquid:
+		if has_effect("fireproof") or in_liquid or GameState.has_perk("salamander_blood"):
 			burning = 0.0
 		else:
 			take_damage(7.0 * delta, "fire")
@@ -224,7 +226,7 @@ func load_orb() -> void:
 		return
 	GameState.take_selected_potion()
 	gun.data["orb"] = id
-	gun.data["charges"] = Alchemy.ORB_CHARGES
+	gun.data["charges"] = GameState.orb_charges()
 	var c := Color.html(Alchemy.POTIONS[id]["color"])
 	GameState.say("Poured %s into the orb: %s" % [Alchemy.potion_name(id), Alchemy.INFUSE[id]["desc"]], c)
 	level.fx.burst(center() + aim * 4.0, c, 12, 40.0, 0.5, -0.2)

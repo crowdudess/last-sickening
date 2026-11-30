@@ -10,13 +10,18 @@ var belt_row: HBoxContainer
 var guns_row: HBoxContainer
 var gun_row: HBoxContainer
 var gun_title: Label
-var prompt: Label
+var prompt: PanelContainer
+var prompt_icon: TextureRect
+var prompt_title: Label
+var prompt_desc: Label
+var prompt_chain: HBoxContainer
 var toast_box: VBoxContainer
+var perk_row: HBoxContainer
 var _dirty := true
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	bars = Control.new()
@@ -61,12 +66,44 @@ func _ready() -> void:
 	gun_row.add_theme_constant_override("separation", 0)
 	gun_wrap.add_child(gun_row)
 
-	prompt = UiKit.label("", 17, UiKit.BRASS)
-	prompt.position = Vector2(370, 520)
-	prompt.size = Vector2(700, 80)
-	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# Item prompt: picture + name + what it does.
+	prompt = PanelContainer.new()
+	prompt.add_theme_stylebox_override("panel", UiKit.box(Color(0.07, 0.06, 0.08, 0.92), UiKit.BRASS, 2, 10))
+	prompt.position = Vector2(370, 380)
+	prompt.custom_minimum_size = Vector2(700, 0)
+	prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prompt.visible = false
 	add_child(prompt)
+	var ph := HBoxContainer.new()
+	ph.add_theme_constant_override("separation", 14)
+	prompt.add_child(ph)
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", UiKit.box(Color("18141a"), Color("4a3c30"), 2, 6))
+	frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	ph.add_child(frame)
+	prompt_icon = TextureRect.new()
+	prompt_icon.custom_minimum_size = Vector2(80, 80)
+	prompt_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	prompt_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	prompt_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	frame.add_child(prompt_icon)
+	var pv := VBoxContainer.new()
+	pv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ph.add_child(pv)
+	prompt_title = UiKit.label("", 19, UiKit.BRASS)
+	pv.add_child(prompt_title)
+	prompt_desc = UiKit.label("", 15, UiKit.INK)
+	prompt_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	prompt_desc.custom_minimum_size = Vector2(580, 0)
+	pv.add_child(prompt_desc)
+	prompt_chain = HBoxContainer.new()
+	prompt_chain.add_theme_constant_override("separation", 2)
+	pv.add_child(prompt_chain)
+
+	perk_row = HBoxContainer.new()
+	perk_row.position = Vector2(20, 92)
+	perk_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(perk_row)
 
 	toast_box = VBoxContainer.new()
 	toast_box.position = Vector2(420, 120)
@@ -104,12 +141,33 @@ func _process(_delta: float) -> void:
 	if pl.burning > 0.0:
 		st += "BURNING\n"
 	status_label.text = st
-	var near := level.nearby_gun()
-	if near != null:
-		var full := GameState.guns.size() >= GameState.MAX_GUNS
-		prompt.text = ("[E] Swap for:  " if full else "[E] Take:  ") + Attachments.gun_summary(near.gun_data)
+	var target := level.interact_target()
+	if target != null:
+		var inf := level.interact_info(target)
+		prompt.visible = not inf.is_empty()
+		if not inf.is_empty():
+			prompt_icon.texture = inf["icon"]
+			prompt_title.text = inf["title"]
+			prompt_desc.text = inf["desc"]
+			var chain: Array = inf.get("chain", [])
+			if prompt_chain.get_meta("ids", []) != chain:
+				prompt_chain.set_meta("ids", chain.duplicate())
+				UiKit.clear(prompt_chain)
+				for id in chain:
+					var cell := PanelContainer.new()
+					cell.add_theme_stylebox_override("panel", UiKit.box(Color("18141a"), Color(Attachments.get_def(id)["color"]) if id != "" else Color("3a3028"), 1, 2))
+					var tr := TextureRect.new()
+					tr.custom_minimum_size = Vector2(30, 30)
+					tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+					tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+					if id != "":
+						tr.texture = Icons.attachment(id)
+					cell.add_child(tr)
+					prompt_chain.add_child(cell)
+			prompt.reset_size()
+			prompt.position = Vector2(720 - prompt.size.x / 2, 600 - prompt.size.y - 60)
 	else:
-		prompt.text = ""
+		prompt.visible = false
 	if _dirty:
 		_dirty = false
 		_rebuild()
@@ -153,6 +211,15 @@ func _rebuild() -> void:
 		if i == GameState.selected_potion:
 			b.add_theme_stylebox_override("normal", UiKit.box(Color("2a2228"), UiKit.BRASS, 3, 2))
 		belt_row.add_child(b)
+	UiKit.clear(perk_row)
+	for pid in GameState.perks:
+		var tr := TextureRect.new()
+		tr.texture = Icons.perk(pid)
+		tr.custom_minimum_size = Vector2(30, 30)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		perk_row.add_child(tr)
 	UiKit.clear(guns_row)
 	for i in GameState.guns.size():
 		var g: Dictionary = GameState.guns[i]
@@ -179,7 +246,9 @@ func _rebuild() -> void:
 			b = UiKit.empty_slot(Callable(), 40)
 		else:
 			var d := Attachments.get_def(id)
-			b = UiKit.chip(d["abbr"], Color.html(d["color"]), Callable(), "", 40)
+			b = UiKit.chip("", Color.html(d["color"]), Callable(), "", 40)
+			b.icon = Icons.attachment(id)
+			b.expand_icon = true
 		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		gun_row.add_child(b)
 		if i < g["slots"].size() - 1:
