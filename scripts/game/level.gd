@@ -1,18 +1,21 @@
 class_name Level
 extends Node2D
-## One depth of the plague pits: world, monsters, loot, lights, camera.
+## One depth of the descent: world, monsters, loot, lights, camera.
 
 signal completed
 signal player_died
 
-const WORLD_W := 768
-const WORLD_H := 512
+const WORLD_W := 640
+const WORLD_H := 720
 
 var depth := 1
+var biome := "sewers"
+var surface_y := -1
 var world: PixelWorld
 var fx: FX
 var player: Player
 var camera: Camera2D
+var carriage: Prop
 var enemies: Array = []
 var light_list: Array = []
 var flashes: Array = []
@@ -26,21 +29,24 @@ var proj_layer: Node2D
 
 func build(d: int) -> void:
 	depth = d
+	biome = LevelGen.biome_of(d)
 	rng.seed = hash(GameState.seed_base + d * 7919)
-	add_child(_make_backdrop())
 	world = PixelWorld.new()
-	add_child(world)
 	world.setup(WORLD_W, WORLD_H)
+	fx = FX.new()
+	fx.world = world
+	world.fx = fx
+
+	var info := LevelGen.generate(world, depth, rng)
+	surface_y = info["surface_y"]
+
+	add_child(_make_backdrop())
+	add_child(world)
 	entity_layer = Node2D.new()
 	add_child(entity_layer)
 	proj_layer = Node2D.new()
 	add_child(proj_layer)
-	fx = FX.new()
-	fx.world = world
-	world.fx = fx
 	add_child(fx)
-
-	var info := LevelGen.generate(world, depth, rng)
 
 	player = Player.new()
 	player.level = self
@@ -49,28 +55,33 @@ func build(d: int) -> void:
 	player.died.connect(_on_player_died)
 	entity_layer.add_child(player)
 
-	var ex := Prop.new()
-	ex.kind = "exit"
-	ex.level = self
-	ex.position = info["exit"]
-	add_child(ex)
-	for lp in info["lanterns"]:
-		var ln := Prop.new()
-		ln.kind = "lantern"
-		ln.level = self
-		ln.position = lp
-		add_child(ln)
+	_add_prop("exit", info["exit"])
+	for p in info["lanterns"]:
+		_add_prop("lantern", p)
+	for p in info["torches"]:
+		_add_prop("torch", p)
+	for p in info["candles"]:
+		_add_prop("candle", p)
+	if info["carriage"].x >= 0.0:
+		carriage = _add_prop("carriage", info["carriage"])
+		carriage.arrived.connect(_on_carriage_arrived)
+		player.frozen = true
+		player.visible = false
 
-	var types := [["rat", 30], ["ghoul", 28], ["bat", 18], ["bloater", 14]]
-	if depth >= 2:
-		types.append(["toad", 14])
+	var types := LevelGen.monster_table(biome, depth)
 	for spot in info["enemies"]:
 		var t: String = _weighted(types)
 		var count := 1
 		if t == "rat" and rng.randf() < 0.5:
 			count = rng.randi_range(2, 4)
+		elif t == "risen" and rng.randf() < 0.3:
+			count = 2
 		for c in count:
-			spawn_enemy(t, Vector2(spot) + Vector2(c * 5, 0))
+			spawn_enemy(t, Vector2(spot) + Vector2(c * 6, 0))
+	for p in info["perches"]:
+		var crow := spawn_enemy("crow", Vector2(p))
+		crow.perched = true
+		crow.flying = false
 
 	var ing_pool := ["garlic", "wormwood", "sulfur", "mercury", "vinegar_salts", "ember_moss", "mandrake"]
 	var items: Array = info["items"]
@@ -100,14 +111,42 @@ func build(d: int) -> void:
 
 	overlay = LightOverlay.new()
 	overlay.level = self
-	var a := clampf(0.2 - depth * 0.015, 0.1, 0.2)
-	overlay.ambient = Color(a, a * 0.97, a * 1.1)
+	var a := clampf(0.19 - depth * 0.015, 0.09, 0.19)
+	match biome:
+		"sewers": overlay.ambient = Color(a * 0.95, a, a * 0.85)
+		"catacombs": overlay.ambient = Color(a * 1.05, a * 0.95, a * 0.85)
+		_: overlay.ambient = Color(a * 1.1, a * 0.9, a * 0.9)
+	overlay.sky_y = surface_y
 	add_child(overlay)
 
 	# Let pockets & pools settle a little before the doctor arrives.
 	for k in 20:
 		world.step()
 
+
+func _add_prop(kind: String, p: Vector2) -> Prop:
+	var pr := Prop.new()
+	pr.kind = kind
+	pr.level = self
+	pr.position = p
+	add_child(pr)
+	return pr
+
+
+func _on_carriage_arrived() -> void:
+	player.place(Vector2(carriage.position.x + 19, surface_y))
+	player.frozen = false
+	player.visible = true
+	fx.burst(player.center(), Color(0.3, 0.3, 0.35), 10, 30.0, 0.6, -0.1)
+	GameState.say("Anno Domini 1348. The pestilence is in the city.", Color("c8b088"))
+	GameState.say("Descend into the sewers. Find where the sickness breeds.", Color("9a8f7a"))
+
+
+func intro_running() -> bool:
+	return player != null and player.frozen
+
+
+# ------------------------------------------------------------------ backdrop
 
 func _make_backdrop() -> Sprite2D:
 	var w := WORLD_W / 2
@@ -116,21 +155,93 @@ func _make_backdrop() -> Sprite2D:
 	n.seed = rng.randi()
 	n.frequency = 0.04
 	n.fractal_octaves = 3
-	var img := n.get_image(w, h, false, false, true)
-	img.convert(Image.FORMAT_RGBA8)
-	var dark := Color("09080c")
-	var lite := Color("15131a")
+	var noise := n.get_image(w, h, false, false, true)
+	noise.convert(Image.FORMAT_L8)
+	var nd := noise.get_data()
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var sky_h := surface_y / 2 if surface_y >= 0 else -1
 	for y in h:
 		for x in w:
-			var v := img.get_pixel(x, y).r
-			v = floor(v * 4.0) / 4.0
-			img.set_pixel(x, y, dark.lerp(lite, v))
+			var v: float = nd[y * w + x] / 255.0
+			var c: Color
+			if y <= sky_h:
+				c = Color("06070c").lerp(Color("161a28"), float(y) / maxf(1.0, sky_h))
+			else:
+				match biome:
+					"sewers":
+						var row := y >> 2
+						var xo := x + (row & 1) * 4
+						var mortar := (y & 3) == 3 or (xo & 7) == 7
+						c = Color("060606") if mortar else Color("0f0e0c").lerp(Color("181612"), float(LevelGen._hash(xo >> 3, row) % 4) / 3.0)
+						c = c.darkened(v * 0.35)
+					"catacombs":
+						var trow := y >> 3
+						var xo := x + (trow & 1) * 4
+						var digit: int = LevelGen.SKULL_TILE[y & 7].unicode_at(xo & 7) - 48
+						c = Color("070605").lerp(Color("2a251e"), digit / 7.0).darkened(0.25 + v * 0.3)
+					_:
+						c = Color("09080c").lerp(Color("15131a"), floor(v * 4.0) / 4.0)
+			img.set_pixel(x, y, c)
+	if sky_h > 0:
+		_draw_town(img, w, sky_h)
 	var s := Sprite2D.new()
 	s.texture = ImageTexture.create_from_image(img)
 	s.centered = false
 	s.scale = Vector2(2, 2)
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	return s
+
+
+## Moon, stars and a silhouetted medieval town with a church spire.
+func _draw_town(img: Image, w: int, ground: int) -> void:
+	for k in 40:
+		img.set_pixel(rng.randi_range(0, w - 1), rng.randi_range(0, ground - 20), Color(0.6, 0.6, 0.7, 1) * rng.randf_range(0.4, 1.0))
+	var mc := Vector2(w * 0.78, 12)
+	for y in range(0, 30):
+		for x in range(int(mc.x) - 16, int(mc.x) + 17):
+			var d := Vector2(x, y).distance_to(mc)
+			if x < 0 or x >= w:
+				continue
+			if d <= 5.5:
+				img.set_pixel(x, y, Color("d8d2b8") if Vector2(x, y).distance_to(mc + Vector2(2, -1)) > 2.0 else Color("b8b098"))
+			elif d < 16.0:
+				img.set_pixel(x, y, img.get_pixel(x, y).lerp(Color("4a4c5a"), 0.35 * (1.0 - d / 16.0)))
+	var sil := Color("040406")
+	var x := 0
+	var church := int(w * 0.55)
+	while x < w:
+		var hw := rng.randi_range(10, 18)
+		var hh := rng.randi_range(8, 16)
+		var is_church := x <= church and church < x + hw
+		if is_church:
+			hw = 16
+			hh = 22
+		for yy in range(ground - hh, ground + 1):
+			for xx in range(x, mini(x + hw, w)):
+				img.set_pixel(xx, yy, sil)
+		var peak := hw / 2 + 2
+		for r in peak:
+			for xx in range(x + r, mini(x + hw - r, w)):
+				var yy := ground - hh - r
+				if yy >= 0:
+					img.set_pixel(xx, yy, sil)
+		if is_church:
+			for yy in range(maxi(ground - hh - peak - 18, 0), ground - hh - peak + 1):
+				img.set_pixel(x + hw / 2, yy, sil)
+				if yy < ground - hh - peak - 6:
+					continue
+				img.set_pixel(x + hw / 2 - 1, yy, sil)
+				img.set_pixel(x + hw / 2 + 1, yy, sil)
+			var cy := maxi(ground - hh - peak - 15, 1)
+			img.set_pixel(x + hw / 2 - 1, cy, sil)
+			img.set_pixel(x + hw / 2 + 1, cy, sil)
+		for k in rng.randi_range(0, 2):
+			var wx := x + rng.randi_range(2, maxi(2, hw - 3))
+			var wy := ground - rng.randi_range(3, maxi(3, hh - 2))
+			if wx < w - 1:
+				img.set_pixel(wx, wy, Color("b8782a"))
+				img.set_pixel(wx, wy + 1, Color("8a5820"))
+		x += hw + rng.randi_range(0, 3)
 
 
 func _weighted(table: Array) -> String:
@@ -271,7 +382,11 @@ func _physics_process(delta: float) -> void:
 		var e: Vector2i = world.pending_explosions.pop_front()
 		explode(Vector2(e), 9, 30.0, 4, 0.35, false)
 		n += 1
-	if player != null and not player.dead and not done:
+	if intro_running():
+		camera.position = carriage.position + Vector2(30, -40)
+		if Input.is_action_just_pressed("fire") or Input.is_action_just_pressed("fly"):
+			carriage.travel = 0.999
+	elif player != null and not player.dead and not done:
 		var mouse := get_global_mouse_position()
 		var target := player.center() + (mouse - player.center()) * 0.22
 		camera.position = target
@@ -284,6 +399,11 @@ func _process(delta: float) -> void:
 		f[3] -= delta
 		add_light(f[0], f[1], f[2], 1.4 * maxf(f[3], 0.0) / f[4])
 	flashes = flashes.filter(func(f): return f[3] > 0.0)
+	if surface_y >= 0:
+		var cc := camera.get_screen_center_position()
+		if cc.y - 140.0 < surface_y:
+			for k in 5:
+				fx.spawn(Vector2(cc.x + randf_range(-260, 280), cc.y - 140.0), Vector2(-45, 320), Color(0.45, 0.5, 0.65, 0.5), 1.2, FX.RAIN, 1.0)
 	for g in world.glow_lights():
 		var strength: float = clampf(g[1] / 60.0, 0.25, 1.0)
 		add_light(g[0], 40.0 + 50.0 * strength, Color(1.0, 0.55, 0.2), 0.55 + 0.35 * strength)

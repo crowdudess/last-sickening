@@ -1,9 +1,25 @@
 # Last Sickening
 
 A 2D pixel-simulation roguelite made in **Godot 4.3** (GDScript only, no plugins).
-You are a plague doctor descending into caves infested with plague monsters.
-Every pixel of the world is simulated: rock breaks, sand falls, water flows,
-oil burns, acid eats walls and plague ichor gives off poison gas.
+
+*Anno Domini 1348. The Black Death has come to the city.* You are a plague
+doctor. Your black carriage brings you through the rain to a street at
+night, and you climb down a manhole into the sewers. From there you go
+deeper, through the catacombs and on to the plague pits where the sickness
+breeds.
+
+Every pixel of the world is simulated: masonry breaks, bones crumble, sewage
+flows, oil burns, acid eats walls and plague ichor gives off poison gas.
+
+## The descent
+| Depth | Area | What it looks like |
+| --- | --- | --- |
+| 1 | **The Street → The Sewers** | You start on a cobbled street at night, with rain, a moon, the town and a church spire against the sky, and a gibbet. The carriage arrives and you climb down a manhole. |
+| 1–2 | **The Sewers** | Brick tunnels with vaulted ceilings, sewage channels, wall torches, and shafts between levels that sewage pours down. |
+| 3–4 | **The Catacombs** | Corridors and halls with walls of stacked skulls, coffins full of bones, candles, and staircases going down. |
+| 5+ | **The Plague Pits** | Raw caves with lava, ichor pools, crypt rooms and rotten scaffolding. |
+
+Each level starts at the top and the exit hatch is at the bottom.
 
 Between depths you rest at **the Apothecary**: you brew potions from ingredients
 you collected and rebuild your gun by linking attachments together.
@@ -26,6 +42,7 @@ you collected and rebuild your gun by linking attachments together.
 | Q | Drink the selected potion |
 | F | Throw the selected potion (it shatters and spills its contents) |
 | Esc | Pause |
+| LMB / Space during the carriage intro | Skip the intro |
 
 Find the green glowing hatch in each level to go down to the next one.
 
@@ -73,13 +90,15 @@ material into the world. For example, a thrown Greek Fire Flask spills
 burning oil.
 
 ### Plague monsters (`scripts/entities/enemy.gd`)
-| Monster | Behaviour | Drops |
-| --- | --- | --- |
-| Plague Rat | Fast, comes in packs | Rat Tail |
-| The Afflicted | Shambling melee, jumps ledges | Bone Dust, Garlic |
-| Bloated Corpse | Walks up and bursts into ichor and miasma | Bloat Gland |
-| Carrion Bat | Flies and swoops | Bat Wing |
-| Pox Toad (depth 2+) | Lobs plague globs | Toad Eye, Quicksilver |
+| Monster | Where | Behaviour | Drops |
+| --- | --- | --- | --- |
+| Plague Rat | Everywhere, especially the sewers | Fast, comes in packs | Rat Tail |
+| Plague Victim | Everywhere | Shambles toward you in rags, covered in black buboes | Bone Dust, Garlic |
+| Bloated Corpse | Everywhere | Walks up and bursts into ichor and miasma | Bloat Gland |
+| Carrion Crow | The street, the catacombs and the pits | Perches until it notices you, then swoops | Crow Feather |
+| Sewer Toad | The sewers and the pits | Lobs plague globs | Toad Eye, Quicksilver |
+| Flagellant | From depth 2 | Hooded zealot with a scourge who lunges at you | Wormwood, Vinegar Salts |
+| Risen Dead | The catacombs and the pits | Skeleton that collapses into a pile of bone meal | Bone Dust |
 
 Monsters are immune to plague but take extra damage from vinegar and fire.
 

@@ -23,7 +23,11 @@ const FIRE := 17
 const SMOKE := 18
 const STEAM := 19
 const MIASMA := 20
-const COUNT := 21
+const SEWAGE := 21
+const SEWER_BRICK := 22
+const COBBLE := 23
+const OSSUARY := 24
+const COUNT := 25
 
 const K_EMPTY := 0
 const K_STATIC := 1
@@ -37,7 +41,7 @@ const DEFS := [
 	["Air", K_EMPTY, 0, 0, 0, 0, 0, 0, "00000000", "00000000"],
 	["Rock", K_STATIC, 255, 0, 4, 0, 0, 0, "34333f", "5c5a6c"],
 	["Earth", K_STATIC, 255, 0, 1, 0, 0, 0, "3e3320", "75603a"],
-	["Crypt Brick", K_STATIC, 255, 0, 6, 0, 0, 0, "35262a", "6a4a40"],
+	["Crypt Brick", K_STATIC, 255, 0, 6, 0, 0, 0, "181012", "6a4a40"],
 	["Wood", K_STATIC, 255, 5, 2, 0, 0, 200, "4a3018", "8a6038"],
 	["Moss", K_STATIC, 255, 18, 1, 0, 0, 30, "2e4a1c", "7aa040"],
 	["Sand", K_POWDER, 210, 0, 0, 0, 0, 0, "9a7a3c", "d8b870"],
@@ -55,6 +59,10 @@ const DEFS := [
 	["Smoke", K_GAS, 2, 0, 0, 0, 90, 0, "1a1a1e80", "3a3a4090"],
 	["Steam", K_GAS, 1, 0, 0, 0, 110, 0, "a8b0b860", "d8e0e880"],
 	["Miasma", K_GAS, 3, 0, 0, 0, 170, 0, "4a6a1870", "9ac04098"],
+	["Sewage", K_LIQUID, 104, 0, 0, 3, 0, 0, "26220ee8", "5a5022f0"],
+	["Sewer Brick", K_STATIC, 255, 0, 5, 0, 0, 0, "121110", "5a5244"],
+	["Cobblestone", K_STATIC, 255, 0, 5, 0, 0, 0, "101014", "62606c"],
+	["Ossuary Bone", K_STATIC, 255, 0, 3, 0, 0, 0, "1a1612", "d8ceb0"],
 ]
 
 static func name_of(m: int) -> String:

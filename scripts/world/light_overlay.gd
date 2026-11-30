@@ -8,6 +8,8 @@ var level: Level
 var rect: ColorRect
 var mat: ShaderMaterial
 var ambient := Color(0.18, 0.17, 0.2)
+var sky_y := -1          # world y of the street (depth 1), moonlight above it
+var moon := Color(0.26, 0.28, 0.4)
 
 
 func _init() -> void:
@@ -26,9 +28,11 @@ uniform int light_count = 0;
 uniform vec4 lights[%d];
 uniform vec4 light_cols[%d];
 uniform vec3 ambient = vec3(0.3);
+uniform float sky_screen_y = -10000.0;
+uniform vec3 moon = vec3(0.25);
 void fragment() {
 	vec2 p = floor(UV * view_size);
-	vec3 acc = ambient;
+	vec3 acc = ambient + moon * clamp((sky_screen_y - p.y) / 30.0 + 0.3, 0.0, 1.0);
 	for (int i = 0; i < %d; i++) {
 		if (i >= light_count) { break; }
 		vec4 L = lights[i];
@@ -71,4 +75,6 @@ func _process(_delta: float) -> void:
 	mat.set_shader_parameter("lights", ls)
 	mat.set_shader_parameter("light_cols", cs)
 	mat.set_shader_parameter("ambient", Vector3(ambient.r, ambient.g, ambient.b))
+	mat.set_shader_parameter("sky_screen_y", (xf * Vector2(0, sky_y)).y if sky_y >= 0 else -10000.0)
+	mat.set_shader_parameter("moon", Vector3(moon.r, moon.g, moon.b))
 	level.light_list.clear()

@@ -8,6 +8,12 @@ var t := 0.0
 var step := 0
 var frames := 0
 var fps_samples: Array = []
+var level_frames := 0
+
+
+func _settled() -> bool:
+	level_frames += 1
+	return level_frames > 40
 
 
 func _ready() -> void:
@@ -20,7 +26,6 @@ func _ready() -> void:
 
 
 func _shot(name: String) -> void:
-	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(out_dir.path_join(name + ".png"))
 	print("[smoke] saved ", name)
 
@@ -38,10 +43,17 @@ func _process(delta: float) -> void:
 				step = 1
 				t = 0.0
 		1:
+			if main.level.intro_running():
+				if t > 1.6 and t < 1.7:
+					_shot("01a_carriage_arriving")
+				return
+			if t > 0.3 and fps_samples.size() > 0 and not has_meta("shot_street"):
+				set_meta("shot_street", true)
+				_shot("01b_street")
 			Input.action_press("move_right")
 			Input.warp_mouse(Vector2(1100, 380))
-			if t > 1.2:
-				_shot("01_level_start")
+			if t > 2.5:
+				_shot("01c_walking")
 				step = 2
 				t = 0.0
 		2:
@@ -100,11 +112,28 @@ func _process(delta: float) -> void:
 			if t > 0.5:
 				_shot("06_brewed")
 				main.screen._on_descend()
+				level_frames = 0
 				step = 7
 				t = 0.0
 		7:
-			if t > 1.5:
-				_shot("07_depth2")
+			if _settled():
+				_shot("07_sewers_depth2")
+				GameState.depth = 3
+				main.start_level()
+				level_frames = 0
+				step = 8
+				t = 0.0
+		8:
+			if _settled():
+				_shot("08_catacombs")
+				GameState.depth = 5
+				main.start_level()
+				level_frames = 0
+				step = 9
+				t = 0.0
+		9:
+			if _settled():
+				_shot("09_plague_pits")
 				var avg := 0.0
 				for f in fps_samples:
 					avg += f

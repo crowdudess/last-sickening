@@ -19,6 +19,7 @@ var anim_t := 0.0
 var body_sprite: Sprite2D
 var gun_sprite: Sprite2D
 var throw_cd := 0.0
+var frozen := false   # sitting in the carriage during the intro
 
 
 func _ready() -> void:
@@ -50,7 +51,7 @@ func heal(n: float) -> void:
 
 
 func take_damage(amount: float, type: String = "", knock: Vector2 = Vector2.ZERO) -> void:
-	if dead:
+	if dead or frozen:
 		return
 	if (type == "plague") and has_effect("ward"):
 		return
@@ -78,6 +79,9 @@ func take_damage(amount: float, type: String = "", knock: Vector2 = Vector2.ZERO
 
 func _physics_process(delta: float) -> void:
 	if dead or level == null:
+		return
+	visible = not frozen
+	if frozen:
 		return
 	for k in effects.keys():
 		effects[k] -= delta
@@ -210,7 +214,7 @@ func _animate(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
-	if dead or level == null:
+	if dead or level == null or frozen:
 		return
 	level.add_light(center(), 125.0, Color(1.0, 0.92, 0.78), 1.0)
 	level.add_light(center() + aim * 6.0, 18.0, Color(0.6, 1.0, 0.3), 0.45)

@@ -5,6 +5,7 @@ extends Node2D
 
 const MAX := 1600
 const GRAVITY := 300.0
+const RAIN := 254   # material marker: vanishes on impact, never deposits
 
 var world: PixelWorld
 var pos := PackedVector2Array()
@@ -58,6 +59,15 @@ func _physics_process(delta: float) -> void:
 		var np := p + v * delta
 		var m: int = mat[k]
 		var hit := world.get_mat(int(np.x), int(np.y)) != 0 and world.solid_at(int(np.x), int(np.y))
+		if m == RAIN:
+			if hit or l <= 0.0 or world.liquid_at(int(np.x), int(np.y)):
+				_remove(k)
+			else:
+				pos[k] = np
+				vel[k] = v
+				life[k] = l
+			k -= 1
+			continue
 		if m != 0 and (hit or world.liquid_at(int(np.x), int(np.y))):
 			var px := int(p.x)
 			var py := int(p.y)
@@ -85,4 +95,7 @@ func _draw() -> void:
 		var c := col[k]
 		if mat[k] == 0:
 			c.a *= clampf(life[k] * 3.0, 0.0, 1.0)
-		draw_rect(Rect2(pos[k].floor(), Vector2.ONE), c)
+		if mat[k] == RAIN:
+			draw_rect(Rect2(pos[k].floor(), Vector2(1, 3)), c)
+		else:
+			draw_rect(Rect2(pos[k].floor(), Vector2.ONE), c)

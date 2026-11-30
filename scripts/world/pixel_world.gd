@@ -96,10 +96,12 @@ func _build_tables() -> void:
 
 
 func _palette_texture() -> ImageTexture:
-	var img := Image.create(8, Mat.COUNT, false, Image.FORMAT_RGBA8)
+	# Columns 0-7: shades. Column 8: material kind (for edge shading in the shader).
+	var img := Image.create(9, Mat.COUNT, false, Image.FORMAT_RGBA8)
 	for m in Mat.COUNT:
 		for s in 8:
 			img.set_pixel(s, m, palette[m * 8 + s])
+		img.set_pixel(8, m, Color(kind[m] / 8.0, 0, 0, 1))
 	return ImageTexture.create_from_image(img)
 
 
@@ -108,6 +110,9 @@ func _make_shader() -> Shader:
 	sh.code = """
 shader_type canvas_item;
 uniform sampler2D palette : filter_nearest;
+int kind_of(int mat) {
+	return int(texelFetch(palette, ivec2(8, mat), 0).r * 8.0 + 0.5);
+}
 void fragment() {
 	vec2 d = texture(TEXTURE, UV).rg;
 	int m = int(d.r * 255.0 + 0.5);
@@ -116,31 +121,28 @@ void fragment() {
 	vec2 px = UV / TEXTURE_PIXEL_SIZE;
 	// Rim shading: solids get a lit top edge and a dark outline where exposed.
 	vec2 tp = TEXTURE_PIXEL_SIZE;
-	int up = int(texture(TEXTURE, UV - vec2(0.0, tp.y)).r * 255.0 + 0.5);
-	if (m >= 1 && m <= 9) {
-		int dn = int(texture(TEXTURE, UV + vec2(0.0, tp.y)).r * 255.0 + 0.5);
-		int lf = int(texture(TEXTURE, UV - vec2(tp.x, 0.0)).r * 255.0 + 0.5);
-		int rt = int(texture(TEXTURE, UV + vec2(tp.x, 0.0)).r * 255.0 + 0.5);
-		bool ou = up == 0 || up >= 10;
-		bool od = dn == 0 || dn >= 10;
-		bool ol = lf == 0 || lf >= 10;
-		bool orr = rt == 0 || rt >= 10;
-		if (ou) { c.rgb *= 1.35; }
-		else if (od || ol || orr) { c.rgb *= 0.6; }
-	} else if (m >= 10 && m <= 16 && (up == 0 || up >= 17)) {
+	int kd = kind_of(m);
+	int up = kind_of(int(texture(TEXTURE, UV - vec2(0.0, tp.y)).r * 255.0 + 0.5));
+	if (kd == 1 || kd == 2) {
+		int dn = kind_of(int(texture(TEXTURE, UV + vec2(0.0, tp.y)).r * 255.0 + 0.5));
+		int lf = kind_of(int(texture(TEXTURE, UV - vec2(tp.x, 0.0)).r * 255.0 + 0.5));
+		int rt = kind_of(int(texture(TEXTURE, UV + vec2(tp.x, 0.0)).r * 255.0 + 0.5));
+		if (up == 0 || up >= 3) { c.rgb *= 1.3; }
+		else if (dn == 0 || dn >= 3 || lf == 0 || lf >= 3 || rt == 0 || rt >= 3) { c.rgb *= 0.55; }
+	} else if (kd == 3 && (up == 0 || up >= 4)) {
 		c.rgb *= 1.3;
 		c.a = min(1.0, c.a + 0.1);
 	}
 	if (m == %d) {
 		float f = sin(TIME * 1.7 + px.x * 0.21 + px.y * 0.33) * 0.5 + 0.5;
 		c.rgb += vec3(0.18, 0.09, 0.0) * f;
-	} else if (m == %d || m == %d) {
+	} else if (m == %d || m == %d || m == %d) {
 		float f = sin(TIME * 2.3 + px.x * 0.5 - px.y * 0.4) * 0.5 + 0.5;
 		c.rgb += vec3(0.04, 0.07, 0.0) * f;
 	}
 	COLOR = c;
 }
-""" % [Mat.LAVA, Mat.PLAGUE, Mat.ACID]
+""" % [Mat.LAVA, Mat.PLAGUE, Mat.ACID, Mat.SEWAGE]
 	return sh
 
 
@@ -348,7 +350,7 @@ func _powder(x: int, y: int, i: int, m: int, t: int) -> void:
 
 
 func _liquid(x: int, y: int, i: int, m: int, t: int) -> void:
-	if m == Mat.LAVA or m == Mat.ACID or m == Mat.PLAGUE:
+	if m == Mat.LAVA or m == Mat.ACID or m == Mat.PLAGUE or m == Mat.SEWAGE:
 		_react(x, y, i, m)
 		if cells[i * 2] != m:
 			return
@@ -369,23 +371,23 @@ func _liquid(x: int, y: int, i: int, m: int, t: int) -> void:
 	_flow(x, y, i, m, -dir, sp, t)
 
 
+## Sideways spread. Liquid only moves toward a spot where it can fall further,
+## so thin films and settled pools come to rest and their chunks go to sleep.
 func _flow(x: int, y: int, i: int, m: int, dir: int, sp: int, t: int) -> bool:
-	var best := -1
+	if y + 1 >= H:
+		return false
 	var nx := x
 	for s in sp:
 		nx += dir
 		if nx < 0 or nx >= W:
-			break
+			return false
 		var j := y * W + nx
 		if not _displaceable(m, cells[j * 2]):
-			break
-		best = j
-		if y + 1 < H and _displaceable(m, cells[(j + W) * 2]):
-			break
-	if best < 0:
-		return false
-	_swap(i, best, t)
-	return true
+			return false
+		if _displaceable(m, cells[(j + W) * 2]):
+			_swap(i, j, t)
+			return true
+	return false
 
 
 func _react(x: int, y: int, i: int, m: int) -> void:
@@ -423,6 +425,9 @@ func _react(x: int, y: int, i: int, m: int) -> void:
 				set_i(i, Mat.AIR)
 			return
 		_wake(x, y)
+	elif m == Mat.SEWAGE:
+		if y > 0 and randi() % 2500 == 0 and cells[(i - W) * 2] == 0:
+			set_i(i - W, Mat.MIASMA, 60 + randi() % 60)
 	elif m == Mat.PLAGUE:
 		if y > 0 and randi() % 500 == 0 and cells[(i - W) * 2] == 0:
 			set_i(i - W, Mat.MIASMA)
@@ -547,7 +552,12 @@ func explode(cx: int, cy: int, r: int, power: int, fire_chance: float = 0.0, deb
 				var dep := m
 				var km: int = kind[m]
 				if km == Mat.K_STATIC:
-					dep = Mat.GRAVEL if hard[m] >= 3 else (Mat.SAND if m == Mat.EARTH else 0)
+					if m == Mat.OSSUARY:
+						dep = Mat.BONE
+					elif hard[m] >= 3:
+						dep = Mat.GRAVEL
+					else:
+						dep = Mat.SAND if m == Mat.EARTH else 0
 				elif km == Mat.K_GAS or km == Mat.K_FIRE:
 					dep = 0
 				var dir := Vector2(dx, dy)

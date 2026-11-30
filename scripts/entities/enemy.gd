@@ -5,14 +5,18 @@ extends PixelBody
 const DEFS := {
 	"rat": {"name": "Plague Rat", "hp": 8.0, "speed": 78.0, "half_w": 3, "height": 4, "damage": 5.0, "jump": 150.0,
 		"art": ["RAT_A", "RAT_B"], "drops": [["rat_tail", 0.4]], "gold": 2},
-	"ghoul": {"name": "The Afflicted", "hp": 34.0, "speed": 30.0, "half_w": 3, "height": 13, "damage": 12.0, "jump": 175.0,
-		"art": ["GHOUL_A", "GHOUL_B"], "drops": [["bone_dust", 0.35], ["garlic", 0.2]], "gold": 6},
+	"victim": {"name": "Plague Victim", "hp": 34.0, "speed": 30.0, "half_w": 3, "height": 13, "damage": 12.0, "jump": 175.0,
+		"art": ["VICTIM_A", "VICTIM_B"], "drops": [["bone_dust", 0.3], ["garlic", 0.2]], "gold": 6},
 	"bloater": {"name": "Bloated Corpse", "hp": 26.0, "speed": 16.0, "half_w": 5, "height": 11, "damage": 0.0, "jump": 0.0,
 		"art": ["BLOATER_A", "BLOATER_A"], "drops": [["bloat_gland", 0.7]], "gold": 4},
-	"bat": {"name": "Carrion Bat", "hp": 12.0, "speed": 62.0, "half_w": 4, "height": 4, "damage": 6.0, "jump": 0.0, "flying": true,
-		"art": ["BAT_A", "BAT_B"], "drops": [["bat_wing", 0.5]], "gold": 3},
-	"toad": {"name": "Pox Toad", "hp": 30.0, "speed": 22.0, "half_w": 4, "height": 8, "damage": 8.0, "jump": 160.0,
+	"crow": {"name": "Carrion Crow", "hp": 12.0, "speed": 64.0, "half_w": 4, "height": 4, "damage": 6.0, "jump": 0.0, "flying": true,
+		"art": ["CROW_A", "CROW_B"], "drops": [["crow_feather", 0.5]], "gold": 3},
+	"toad": {"name": "Sewer Toad", "hp": 30.0, "speed": 22.0, "half_w": 4, "height": 8, "damage": 8.0, "jump": 160.0,
 		"art": ["TOAD_A", "TOAD_A"], "drops": [["toad_eye", 0.5], ["mercury", 0.15]], "gold": 6},
+	"flagellant": {"name": "Flagellant", "hp": 42.0, "speed": 40.0, "half_w": 3, "height": 14, "damage": 14.0, "jump": 180.0,
+		"art": ["FLAG_A", "FLAG_B"], "drops": [["wormwood", 0.35], ["vinegar_salts", 0.2]], "gold": 9},
+	"risen": {"name": "Risen Dead", "hp": 30.0, "speed": 34.0, "half_w": 3, "height": 13, "damage": 10.0, "jump": 170.0,
+		"art": ["RISEN_A", "RISEN_B"], "drops": [["bone_dust", 0.6]], "gold": 5},
 }
 
 var type := "rat"
@@ -27,6 +31,8 @@ var facing := 1
 var anim_t := 0.0
 var fuse := -1.0
 var spit_cd := 2.0
+var lunge_cd := 1.0
+var perched := false
 var sprite: Sprite2D
 var tex_a: Texture2D
 var tex_b: Texture2D
@@ -42,6 +48,9 @@ func setup(t: String, depth: int) -> void:
 	half_w = def["half_w"]
 	height = def["height"]
 	flying = def.get("flying", false)
+	if t == "crow" and randf() < 0.7:
+		perched = true
+		flying = false
 	step_up = 2 if height < 6 else 3
 	wander_dir = 1 if randf() < 0.5 else -1
 
@@ -79,6 +88,12 @@ func die() -> void:
 		level.world.spawn_blob(int(c.x), int(c.y), Mat.PLAGUE, 70, 9.0)
 		level.world.spawn_blob(int(c.x), int(c.y) - 4, Mat.MIASMA, 50, 10.0)
 		level.explode(c, 9, 18.0, 2, 0.0, false)
+	elif type == "risen":
+		level.world.spawn_blob(int(c.x), int(c.y), Mat.BONE, 30, 5.0)
+		level.fx.burst(c, Color(0.85, 0.8, 0.7), 14, 90.0, 0.6)
+	elif type == "crow":
+		level.fx.burst(c, Color(0.05, 0.05, 0.07), 16, 70.0, 1.0, 0.15)
+		level.world.spawn_blob(int(c.x), int(c.y), Mat.BLOOD, 4, 2.0)
 	else:
 		level.world.spawn_blob(int(c.x), int(c.y), Mat.BLOOD, 8 + height, 4.0)
 		level.fx.burst(c, Color(0.45, 0.05, 0.05), 10, 80.0, 0.6)
@@ -112,9 +127,24 @@ func _physics_process(delta: float) -> void:
 					aware = true
 			if dist > 260.0:
 				aware = false
+	if perched and aware:
+		perched = false
+		flying = true
+		vel = Vector2(randf_range(-30, 30), -60)
+		level.fx.burst(center(), Color(0.05, 0.05, 0.07), 6, 40.0, 0.8, 0.1)
 	match type:
-		"bat":
-			_fly_ai(delta, to, dist)
+		"crow":
+			if perched:
+				vel.x = 0.0
+			else:
+				_fly_ai(delta, to, dist)
+		"flagellant":
+			_walk_ai(delta, to, dist)
+			lunge_cd -= delta
+			if aware and on_floor and lunge_cd <= 0.0 and absf(to.x) < 50.0 and absf(to.y) < 20.0:
+				lunge_cd = randf_range(1.4, 2.2)
+				vel = Vector2(signf(to.x) * 210.0, -70.0)
+				flash = 0.05
 		"bloater":
 			_walk_ai(delta, to, dist)
 			if aware and dist < 18.0 and fuse < 0.0:
@@ -217,7 +247,10 @@ func _animate(delta: float) -> void:
 		return
 	if absf(vel.x) > 4.0 or flying:
 		anim_t += delta * (10.0 if flying else 7.0)
-	sprite.texture = tex_b if int(anim_t) % 2 == 1 else tex_a
+	if perched:
+		sprite.texture = Sprites.tex("CROW_PERCH", Sprites.CROW_PERCH)
+	else:
+		sprite.texture = tex_b if int(anim_t) % 2 == 1 else tex_a
 	sprite.flip_h = facing < 0
 	var w := sprite.texture.get_width()
 	sprite.position = Vector2(-w / 2, -sprite.texture.get_height() + 1)

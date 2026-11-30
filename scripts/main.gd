@@ -129,10 +129,10 @@ func show_title() -> void:
 	var t := UiKit.label("LAST SICKENING", 56, UiKit.BRASS)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
-	var st := UiKit.label("Descend into the plague pits. Every pixel burns, melts, and falls.", 18, UiKit.DIM)
+	var st := UiKit.label("Anno Domini 1348. The Black Death has come to the city.\nDescend through sewers and catacombs to the root of the pestilence.", 18, UiKit.DIM)
 	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(st)
-	var b := UiKit.button("Begin the Descent", _new_run, 26)
+	var b := UiKit.button("Take the Carriage", _new_run, 26)
 	v.add_child(b)
 	var c := UiKit.label(
 		"A / D  move      W / Space  jump & cloak-glide      S  drop\n" +
@@ -162,7 +162,8 @@ func start_level() -> void:
 	_ui_root().add_child(hud)
 	_ui_root().move_child(pause_label, -1)
 	_set_cursor(true)
-	GameState.say("Depth %d" % GameState.depth, UiKit.BRASS)
+	if not level.intro_running():
+		GameState.say("%s — Depth %d" % [LevelGen.biome_title(level.biome), GameState.depth], UiKit.BRASS)
 	GameState.changed.emit()
 
 

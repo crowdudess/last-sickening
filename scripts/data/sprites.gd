@@ -14,6 +14,8 @@ const PAL := {
 	"q": "6a7a30", "Q": "8a9a40", "z": "d8d040",
 	"n": "5a3a20", "N": "8a6030",
 	"F": "2a1e14", "f": "c8a060",
+	"j": "d8d0b8", "J": "9a9280", "b": "4a1838", "a": "8a1010", "A": "c02020",
+	"k": "0a0a0d", "H": "1c1a20", "i": "3a3640", "W": "8a8078", "P": "5a4a3a", "T": "c8c0b0",
 }
 
 # Plague doctor, facing right. Feet are on the last row.
@@ -73,35 +75,102 @@ const RAT_B := [
 	".r..r....",
 ]
 
-const GHOUL_A := [
-	"..tsss..",
-	"..sSxS..",
-	"..sSSs..",
-	"...ss...",
-	".cccccc.",
-	"scccccs.",
-	"s.cccc.s",
-	"s.cccc..",
-	"..cccc..",
-	"..c..c..",
-	"..s..s..",
-	"..s..s..",
-	".ss..ss.",
+# Plague victim: sackcloth rags, black buboes on pale skin.
+const VICTIM_A := [
+	"..TTTT..",
+	".TWbWWT.",
+	".TkWkWT.",
+	"..TWWb..",
+	".PPPPPP.",
+	"TPPbPPPT",
+	"T.PPPP.T",
+	"b.PPPP..",
+	"..PPPP..",
+	"..P..P..",
+	"..T..T..",
+	"..T..T..",
+	".TT..TT.",
 ]
-const GHOUL_B := [
-	"..tsss..",
-	"..sSxS..",
-	"..sSSs..",
-	"...ss...",
-	".cccccc.",
-	".ccccccs",
-	"s.cccc.s",
-	".scccc..",
-	"..cccc..",
-	"..c..c..",
-	"..s...s.",
-	".s....s.",
-	".s....ss",
+const VICTIM_B := [
+	"..TTTT..",
+	".TWbWWT.",
+	".TkWkWT.",
+	"..TWWb..",
+	".PPPPPP.",
+	".PPbPPPT",
+	"T.PPPP.T",
+	".TPPPP.b",
+	"..PPPP..",
+	"..P..P..",
+	"..T...T.",
+	".T....T.",
+	".T....TT",
+]
+
+# Flagellant: hooded zealot with a scourge, bloody back.
+const FLAG_A := [
+	"...nnn...",
+	"..nNNNn..",
+	"..nkkNn..",
+	"..nkAkn..",
+	".nNNNNNn.",
+	"nNaNNNNn.",
+	"nNNaNNNnw",
+	".nNNNNNw.",
+	".nNaNNnw.",
+	".nNNNNn.w",
+	".nNNNNn..",
+	".nNNNNNn.",
+	"nNNNNNNn.",
+	"n.n..n.n.",
+]
+const FLAG_B := [
+	"...nnn...",
+	"..nNNNn..",
+	"..nkkNn..",
+	"..nkAkn..",
+	".nNNNNNn.",
+	"nNaNNNNnw",
+	"nNNaNNNNw",
+	".nNNNNNww",
+	".nNaNNn.w",
+	".nNNNNn..",
+	".nNNNNn..",
+	".nNNNNNn.",
+	"nNNNNNNn.",
+	".n.nn.n..",
+]
+
+# Risen dead: a skeleton from the ossuary.
+const RISEN_A := [
+	"..jjj..",
+	".jkjkj.",
+	".jjjjj.",
+	"..jkj..",
+	"...J...",
+	".jjjjj.",
+	"j.jJj.j",
+	"j.j.j.J",
+	"..jjj..",
+	"..j.j..",
+	"..J.J..",
+	"..j.j..",
+	".jj.jj.",
+]
+const RISEN_B := [
+	"..jjj..",
+	".jkjkj.",
+	".jjjjj.",
+	"..jkj..",
+	"...J...",
+	".jjjjj.",
+	"j.jJj.j",
+	"J.j.j.j",
+	"..jjj..",
+	"..j.j..",
+	".J...J.",
+	".j...j.",
+	"jj...jj",
 ]
 
 const BLOATER_A := [
@@ -118,17 +187,65 @@ const BLOATER_A := [
 	"..v.....v..",
 ]
 
-const BAT_A := [
-	"m.......m",
-	"MM.mxm.MM",
-	".MMmmmMM.",
-	"..M...M..",
+# Carrion crow, facing right.
+const CROW_A := [
+	".k....k...",
+	".kk..kk...",
+	"..kkkkkkA.",
+	"...kkkkkii",
+	"....k..k..",
 ]
-const BAT_B := [
-	".........",
-	"...mxm...",
-	"MMMmmmMMM",
-	"M.......M",
+const CROW_B := [
+	"..........",
+	"......kkA.",
+	"..kkkkkkii",
+	".kk.kkkk..",
+	"kk..k..k..",
+]
+const CROW_PERCH := [
+	"......kk..",
+	".....kkkA.",
+	"..kkkkkkii",
+	"kkkkkkk...",
+	"....k.k...",
+]
+
+# Black funeral horse with a red plume and burning eyes, facing right.
+const HORSE_A := [
+	"...............aa.....",
+	"..............aKK.....",
+	"..............KKKK....",
+	".............KKKAKK...",
+	".............KKK.KKK..",
+	"............KKKK..KKK.",
+	"...........KKKK....KK.",
+	"..KKKKKKKKKKKKK.......",
+	".KKKKKKKKKKKKKK.......",
+	"KKKHKKKKKKKKKKK.......",
+	"K.KKKKKKKKKKKKK.......",
+	"K.KKKKKKKKKKKK........",
+	"..KK.K.....K.KK.......",
+	"..K..K.....K..K.......",
+	"..K..K.....K..K.......",
+	".kk.kk....kk.kk.......",
+]
+const HORSE_B := [
+	"...............aa.....",
+	"..............aKK.....",
+	"..............KKKK....",
+	".............KKKAKK...",
+	".............KKK.KKK..",
+	"............KKKK..KKK.",
+	"...........KKKK....KK.",
+	"..KKKKKKKKKKKKK.......",
+	".KKKKKKKKKKKKKK.......",
+	"KKKHKKKKKKKKKKK.......",
+	"K.KKKKKKKKKKKKK.......",
+	"K.KKKKKKKKKKKK........",
+	"...KK.K...KK.K........",
+	"...K...K..K...K.......",
+	"..K....K.K....K.......",
+	".kk...kk.kk...kk......",
 ]
 
 const TOAD_A := [
@@ -153,8 +270,10 @@ const CHEST := [
 ]
 
 const ART := {
-	"RAT_A": RAT_A, "RAT_B": RAT_B, "GHOUL_A": GHOUL_A, "GHOUL_B": GHOUL_B,
-	"BLOATER_A": BLOATER_A, "BAT_A": BAT_A, "BAT_B": BAT_B, "TOAD_A": TOAD_A,
+	"RAT_A": RAT_A, "RAT_B": RAT_B, "VICTIM_A": VICTIM_A, "VICTIM_B": VICTIM_B,
+	"BLOATER_A": BLOATER_A, "CROW_A": CROW_A, "CROW_B": CROW_B, "CROW_PERCH": CROW_PERCH,
+	"TOAD_A": TOAD_A, "FLAG_A": FLAG_A, "FLAG_B": FLAG_B, "RISEN_A": RISEN_A, "RISEN_B": RISEN_B,
+	"HORSE_A": HORSE_A, "HORSE_B": HORSE_B,
 }
 
 static var _cache := {}

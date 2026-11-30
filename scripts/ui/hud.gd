@@ -31,7 +31,7 @@ func _ready() -> void:
 	add_child(info)
 
 	status_label = UiKit.label("", 16, UiKit.PLAGUE)
-	status_label.position = Vector2(1180, 90)
+	status_label.position = Vector2(1180, 120)
 	status_label.size = Vector2(240, 200)
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(status_label)
@@ -84,7 +84,7 @@ func _process(_delta: float) -> void:
 		return
 	bars.queue_redraw()
 	var pl := level.player
-	info.text = "Depth %d\nGold %d\nSlain %d" % [GameState.depth, GameState.gold, GameState.kills]
+	info.text = "%s\nDepth %d\nGold %d\nSlain %d" % [LevelGen.biome_title(level.biome), GameState.depth, GameState.gold, GameState.kills]
 	var st := ""
 	var names := {"ward": "Plague Ward", "haste": "Haste", "fireproof": "Fireproof", "flight": "Featherfall", "wrath": "Wrath", "ether": "Ether Flow", "regen": "Regenerating"}
 	for k in pl.effects:

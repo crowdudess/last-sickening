@@ -136,7 +136,7 @@ func sample_env() -> Array:
 			Mat.PLAGUE: plague += 1.0
 			Mat.MIASMA: plague += 0.6
 			Mat.VINEGAR: holy += 1.0
-			Mat.WATER: burning = 0.0
+			Mat.WATER, Mat.SEWAGE: burning = 0.0
 	return [fire, acid, plague, holy]
 
 
