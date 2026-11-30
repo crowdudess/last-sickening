@@ -19,7 +19,39 @@ flows, oil burns, acid eats walls and plague ichor gives off poison gas.
 | 3–4 | **The Catacombs** | Corridors and halls with walls of stacked skulls, coffins full of bones, candles, and staircases going down. |
 | 5+ | **The Plague Pits** | Raw caves with lava, ichor pools, crypt rooms and rotten scaffolding. |
 
-Each level starts at the top and the exit hatch is at the bottom.
+Each level is 1280×1920 pixels (about 7 screens tall). You start at the top and
+the exit hatch is at the bottom. Only the area around the camera is simulated, and
+monsters far away sleep, so big levels stay fast.
+
+### Armouries and looted guns
+Every level has gun vaults: red-brick halls with three guns on pedestals under a
+crimson banner. A few more guns lie around the level, and the Peddler sells two.
+Looted guns are random: the gun body depends on depth, the stats (cast delay,
+reload, ether, spread, number of slots) vary, the attachments are random, and
+sometimes a potion is already in the orb.
+
+### Potions as ammunition
+Every gun has a glass orb. Press **R** (or click a potion at the Apothecary bench)
+to pour a potion in. For the next 30 casts, every shot carries it:
+
+| Potion in the orb | Your shots... |
+| --- | --- |
+| Greek Fire Flask | splash burning naphtha |
+| Aqua Fortis Flask | splash acid that eats walls |
+| Blessed Vinegar / Four Thieves | drench plague monsters (×2–2.5 damage) |
+| Salamander Draught | trail fire and set monsters alight |
+| Blast Powder | explode |
+| Theriac / Mandrake Vigor | heal you when they hit |
+| Wrath Tincture | deal +60% damage |
+| Quicksilver Tonic | fly faster, and the trigger cycles faster |
+| Phlogiston Draught | ignore gravity |
+| Ether Draught | cost no ether |
+
+### Steam jetpack
+The doctor wears a brass boiler. Holding jump in the air burns steam for thrust.
+The exhaust puffs real steam into the world, which rises and condenses into water.
+The boiler refills when you stand on the ground. Phlogiston Draught keeps it from
+running dry.
 
 Between depths you rest at **the Apothecary**: you brew potions from ingredients
 you collected and rebuild your gun by linking attachments together.
@@ -41,12 +73,14 @@ press F11 for fullscreen.
 | Key | Action |
 | --- | --- |
 | A / D | Move |
-| W / Space | Jump, hold in the air to cloak-glide (uses the Wings bar) |
+| W / Space | Jump; hold in the air to fire the **steam jetpack** (uses the Steam bar, refills on the ground) |
 | S | Fall faster |
 | Mouse / LMB | Aim / fire |
-| 1–4 | Pick a potion on your belt |
+| 1–4 or mouse wheel | Switch gun (you carry up to 4) |
+| E | Take a gun lying on the floor (swaps with the one in hand if you have 4) |
+| Tab | Pick a potion on your belt |
 | Q | Drink the selected potion |
-| F | Throw the selected potion (it shatters and spills its contents) |
+| R | Pour the selected potion into your gun's glass orb |
 | Esc | Pause |
 | F11 | Fullscreen on/off |
 | LMB / Space during the carriage intro | Skip the intro |
@@ -92,9 +126,8 @@ Aqua Fortis Flask, Blessed Vinegar, Blast Powder). Any other combination
 makes Murky Sludge. Recipes you discover go into the recipe book, and the
 Apothecary shows rumours that hint at more of them.
 
-Every potion can be **drunk** for its effect or **thrown** to spill its
-material into the world. For example, a thrown Greek Fire Flask spills
-burning oil.
+Every potion can be **drunk** for its effect or **poured into a gun** so
+that its shots carry the potion.
 
 ### Plague monsters (`scripts/entities/enemy.gd`)
 | Monster | Where | Behaviour | Drops |

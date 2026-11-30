@@ -35,6 +35,8 @@ var candles: Array[Vector2] = []
 var lanterns: Array[Vector2] = []
 var crypts: Array[Vector2i] = []
 var perches: Array[Vector2i] = []
+var armories: Array[Vector2i] = []
+var armory_guns: Array[Vector2i] = []
 
 
 static func biome_of(d: int) -> String:
@@ -101,18 +103,23 @@ func _run(world: PixelWorld, d: int, r: RandomNumberGenerator) -> Dictionary:
 		pool_mats = [Mat.SEWAGE, Mat.SEWAGE, Mat.PLAGUE, Mat.WATER]
 	elif biome == "catacombs":
 		pool_mats = [Mat.WATER, Mat.PLAGUE, Mat.BLOOD]
-	for k in 4 + depth:
+	for k in 16 + depth * 2:
 		var p := _floor_spot(6)
 		if p.x >= 0 and (surface_y < 0 or p.y > surface_y + 20):
 			world.spawn_blob(p.x, p.y - 5, pool_mats[rng.randi() % pool_mats.size()], 70, 6.0)
 
 	var enemy_spots: Array[Vector2i] = []
-	for k in 14 + depth * 4:
+	for k in 55 + depth * 10:
 		var p := _floor_spot(14)
 		if p.x >= 0 and Vector2(p).distance_to(Vector2(spawn)) > 120.0 and (surface_y < 0 or p.y > surface_y + 20):
 			enemy_spots.append(p)
+	var loose_guns: Array[Vector2i] = []
+	for k in 3:
+		var p := _floor_spot(8)
+		if p.x >= 0 and (surface_y < 0 or p.y > surface_y + 20):
+			loose_guns.append(p)
 	var item_spots: Array[Vector2i] = []
-	for k in 18:
+	for k in 75:
 		var p := _floor_spot(6)
 		if p.x >= 0 and (surface_y < 0 or p.y > surface_y + 20):
 			item_spots.append(p)
@@ -129,6 +136,9 @@ func _run(world: PixelWorld, d: int, r: RandomNumberGenerator) -> Dictionary:
 		"surface_y": surface_y,
 		"carriage": carriage,
 		"perches": perches,
+		"armories": armories,
+		"armory_guns": armory_guns,
+		"loose_guns": loose_guns,
 	}
 
 
@@ -208,6 +218,7 @@ func _sewers() -> void:
 	var last: Array = spans[spans.size() - 1]
 	exit = Vector2i(last[1] - 14, last[2])
 	crypts.append(Vector2i(rng.randi_range(last[0] + 30, last[1] - 60), last[2]))
+	_armories_in(spans)
 
 
 ## A horizontal vaulted tunnel. Ceiling dips between arches every `period` px.
@@ -287,6 +298,7 @@ func _catacombs() -> void:
 	spawn = Vector2i(first[0] + 16, first[2])
 	var last: Array = spans[spans.size() - 1]
 	exit = Vector2i(last[1] - 14, last[2])
+	_armories_in(spans)
 
 
 ## Staircase from floor y_a down to floor y_b, stepping 3 down every 5 across.
@@ -310,14 +322,48 @@ func _stairs(xs: int, y_a: int, y_b: int, dir: int) -> void:
 		x += dir
 
 
+# ------------------------------------------------------------------ armouries
+
+## Two gun vaults in tunnel spans away from the start: red-brick halls with
+## guns laid out on pedestals under a banner.
+func _armories_in(spans: Array) -> void:
+	if spans.size() < 3:
+		return
+	var picks := [rng.randi_range(1, spans.size() / 2), rng.randi_range(spans.size() / 2 + 1, spans.size() - 1)]
+	for k in picks:
+		var sp: Array = spans[k]
+		var hx := rng.randi_range(sp[0] + 60, sp[1] - 60)
+		_armory(hx, sp[2])
+
+
+func _armory(hx: int, fy: int) -> void:
+	_vault(hx - 46, hx + 46, fy, 50, Mat.BRICK, 6, 31)
+	_liquid_clear(hx - 46, hx + 46, fy)
+	for k in 3:
+		var px := hx - 26 + k * 26
+		_fill_rect(Rect2i(px - 4, fy - 3, 9, 4), Mat.BRICK)
+		armory_guns.append(Vector2i(px, fy - 4))
+	candles.append(Vector2(hx - 38, fy))
+	candles.append(Vector2(hx + 38, fy))
+	armories.append(Vector2i(hx, fy - 30))
+
+
+func _liquid_clear(x0: int, x1: int, fy: int) -> void:
+	for x in range(x0, x1 + 1):
+		for y in range(fy - 6, fy + 1):
+			if _mget(x, y) == Mat.SEWAGE:
+				_mset(x, y, Mat.AIR)
+
+
 # ------------------------------------------------------------------ plague pits
 
 func _pits() -> void:
 	spawn = Vector2i(int(W * 0.15), 56)
 	exit = Vector2i(int(W * 0.85), H - 40)
 	var pts: Array[Vector2i] = [spawn + Vector2i(0, -8)]
-	for k in range(1, 5):
-		var t := k / 5.0
+	var legs := 9
+	for k in range(1, legs):
+		var t := float(k) / legs
 		pts.append(Vector2i(rng.randi_range(60, W - 60), int(lerpf(spawn.y, exit.y, t)) + rng.randi_range(-30, 30)))
 	pts.append(exit + Vector2i(0, -8))
 	for k in pts.size() - 1:
@@ -332,7 +378,7 @@ func _pits() -> void:
 	_fill_rect(Rect2i(spawn.x - 16, spawn.y + 1, 32, 5), Mat.EARTH)
 	_disc(exit.x, exit.y - 10, 20, Mat.AIR)
 	_fill_rect(Rect2i(exit.x - 20, exit.y + 1, 40, 5), Mat.BRICK)
-	for c in rng.randi_range(1, 3):
+	for c in rng.randi_range(3, 6):
 		var rw := rng.randi_range(36, 60)
 		var rh := rng.randi_range(24, 34)
 		var rx := rng.randi_range(60, W - 60 - rw)
@@ -342,7 +388,9 @@ func _pits() -> void:
 		_fill_rect(Rect2i(rx, ry + rh - 15, 3, 11), Mat.AIR)
 		_fill_rect(Rect2i(rx + rw - 3, ry + rh - 15, 3, 11), Mat.AIR)
 		crypts.append(Vector2i(rx + rw / 2, ry + rh - 4))
-	_beams(12 + rng.randi_range(0, 6))
+	_beams(40 + rng.randi_range(0, 15))
+	var mid: Vector2i = pts[pts.size() / 2]
+	_armory(mid.x, mid.y + 6)
 
 
 func _beams(count: int) -> void:
@@ -389,7 +437,7 @@ func _pockets() -> void:
 			table = [[Mat.BONE, 25], [Mat.SAND, 10], [Mat.GRAVEL, 10], [Mat.PLAGUE, 12], [Mat.WATER, 12], [Mat.OIL, 8], [Mat.GUNPOWDER, 8], [Mat.ACID, 4]]
 		_:
 			table = [[Mat.WATER, 20], [Mat.SAND, 15], [Mat.PLAGUE, 18], [Mat.OIL, 10], [Mat.GRAVEL, 8], [Mat.GUNPOWDER, 8], [Mat.LAVA, 10 + depth], [Mat.ACID, 6]]
-	for k in 30 + depth * 4:
+	for k in (30 + depth * 4) * 4:
 		var x := rng.randi_range(10, W - 10)
 		var y := rng.randi_range(10, H - 10)
 		if surface_y >= 0 and y < surface_y + 30:

@@ -80,8 +80,10 @@ func _setup_input() -> void:
 		"fly": [KEY_W, KEY_SPACE, KEY_UP],
 		"move_down": [KEY_S, KEY_DOWN],
 		"drink": [KEY_Q],
-		"throw": [KEY_F],
-		"belt_1": [KEY_1], "belt_2": [KEY_2], "belt_3": [KEY_3], "belt_4": [KEY_4],
+		"load_orb": [KEY_R],
+		"potion_next": [KEY_TAB],
+		"interact": [KEY_E],
+		"gun_1": [KEY_1], "gun_2": [KEY_2], "gun_3": [KEY_3], "gun_4": [KEY_4],
 		"pause": [KEY_ESCAPE],
 		"fullscreen": [KEY_F11],
 	}
@@ -159,8 +161,8 @@ func show_title() -> void:
 	var b := UiKit.button("Take the Carriage", _new_run, 26)
 	v.add_child(b)
 	var c := UiKit.label(
-		"A / D  move      W / Space  jump & cloak-glide      S  drop\n" +
-		"Mouse  aim      LMB  fire      1-4  pick potion      Q  drink      F  throw      Esc  pause", 15, UiKit.INK)
+		"A / D  move      W / Space  jump, hold for steam jetpack      S  drop      E  take gun\n" +
+		"Mouse  aim      LMB  fire      1-4 / wheel  switch gun      Tab  pick potion      Q  drink      R  pour potion into gun      Esc  pause", 15, UiKit.INK)
 	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(c)
 	_ui_root().add_child(s)
@@ -172,13 +174,48 @@ func _new_run() -> void:
 	start_level()
 
 
+var loading := false
+
+
 func start_level() -> void:
+	if loading:
+		return
+	loading = true
 	_clear_screen()
 	_end_level()
 	get_tree().paused = false
-	level = Level.new()
-	viewport.add_child(level)
-	level.build(GameState.depth)
+	_set_cursor(false)
+	# Big levels take a moment to carve: show a card first.
+	var card := Control.new()
+	card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var bg := ColorRect.new()
+	bg.color = Color("0b0a0e")
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	card.add_child(bg)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	card.add_child(center)
+	var v := VBoxContainer.new()
+	center.add_child(v)
+	var biome := LevelGen.biome_title(LevelGen.biome_of(GameState.depth))
+	var t := UiKit.label(biome, 40, UiKit.BRASS)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	var st := UiKit.label("Depth %d — descending..." % GameState.depth, 20, UiKit.DIM)
+	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(st)
+	_ui_root().add_child(card)
+	screen = card
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var lv := Level.new()
+	viewport.add_child(lv)
+	var t0 := Time.get_ticks_msec()
+	lv.build(GameState.depth)
+	print("Level %d (%s) generated in %d ms" % [GameState.depth, lv.biome, Time.get_ticks_msec() - t0])
+	level = lv
+	_clear_screen()
+	loading = false
 	level.completed.connect(_on_level_completed)
 	level.player_died.connect(_on_player_died)
 	hud = Hud.new()

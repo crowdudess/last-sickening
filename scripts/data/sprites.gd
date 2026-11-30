@@ -62,6 +62,52 @@ const GUN := [
 	"....ww....",
 ]
 
+# Gun frames. 'g'/'h' are the glass orb and get tinted by the potion inside.
+const GUN_FRAMES := {
+	"pepperbox": [
+		".yY.......",
+		"YggY.YYYYY",
+		"YhgYYYYYY.",
+		".YY.ww....",
+		"....ww....",
+	],
+	"blunderbuss": [
+		"..yY.........",
+		".YggY.....YYY",
+		"YYhgYYYYYYYYY",
+		".YYY.ww...YYY",
+		".....ww......",
+	],
+	"repeater": [
+		"..yY..........",
+		".YggYiiiYYYYYY",
+		".YhgYiiiYYYYY.",
+		"..YY.ww.......",
+		".....ww.......",
+	],
+	"orb_pistol": [
+		".yYYy.......",
+		"YggggY......",
+		"YgggggYYYYYY",
+		"YhgggYYYYYY.",
+		".YhhY.ww....",
+		"......ww....",
+	],
+}
+
+# Brass steam boiler worn on the doctor's back.
+const JETPACK := [
+	".ii..",
+	"yYYy.",
+	"YYEYi",
+	"YYYYi",
+	"yYYy.",
+	"YYYYi",
+	"yYYy.",
+	".ii..",
+	".i.i.",
+]
+
 const RAT_A := [
 	"......rR.",
 	".rrrrrRRx",
@@ -295,6 +341,33 @@ static func tex(key: String, rows: Array) -> ImageTexture:
 			if ch == "." or not PAL.has(ch):
 				continue
 			img.set_pixel(x, y, Color.html(PAL[ch]))
+	var t := ImageTexture.create_from_image(img)
+	_cache[key] = t
+	return t
+
+
+static func gun_tex(frame: String, orb: Color, has_orb: bool) -> ImageTexture:
+	var key := "gun_%s_%s_%s" % [frame, orb.to_html(), has_orb]
+	if _cache.has(key):
+		return _cache[key]
+	var rows: Array = GUN_FRAMES.get(frame, GUN_FRAMES["pepperbox"])
+	var w := 0
+	for r in rows:
+		w = maxi(w, (r as String).length())
+	var img := Image.create(w, rows.size(), false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var lite := orb.lightened(0.2) if has_orb else Color("24302a")
+	var dark := orb.darkened(0.35) if has_orb else Color("161c18")
+	for y in rows.size():
+		var r: String = rows[y]
+		for x in r.length():
+			var ch := r[x]
+			if ch == "g":
+				img.set_pixel(x, y, lite)
+			elif ch == "h":
+				img.set_pixel(x, y, dark)
+			elif ch != "." and PAL.has(ch):
+				img.set_pixel(x, y, Color.html(PAL[ch]))
 	var t := ImageTexture.create_from_image(img)
 	_cache[key] = t
 	return t

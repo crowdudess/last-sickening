@@ -17,6 +17,8 @@ var brew_btn: Button
 var brew_result: Label
 var book: Label
 var frame_label: Label
+var gun_tabs: HBoxContainer
+var orb_row: HBoxContainer
 var chain_row: HFlowContainer
 var held_label: Label
 var bag_flow: HFlowContainer
@@ -131,9 +133,13 @@ func _cauldron_panel() -> Control:
 func _workbench_panel() -> Control:
 	var pv := _panel("Gunsmith's Bench", 520)
 	var v: VBoxContainer = pv[1]
+	gun_tabs = HBoxContainer.new()
+	v.add_child(gun_tabs)
 	frame_label = UiKit.label("", 15, UiKit.INK)
 	frame_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(frame_label)
+	orb_row = HBoxContainer.new()
+	v.add_child(orb_row)
 	v.add_child(UiKit.label("Attachment chain — fires left to right, then reloads", 14, UiKit.DIM))
 	chain_row = HFlowContainer.new()
 	chain_row.add_theme_constant_override("h_separation", 0)
@@ -165,7 +171,7 @@ func _peddler_panel() -> Control:
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(sp)
-	v.add_child(UiKit.label("Potion belt — click to pour out", 14, UiKit.DIM))
+	v.add_child(UiKit.label("Potion belt — click to pour into the bench gun's orb", 14, UiKit.DIM))
 	belt_row = HBoxContainer.new()
 	v.add_child(belt_row)
 	return pv[0]
@@ -222,12 +228,37 @@ func refresh() -> void:
 		t += "“%s”\n" % Alchemy.RUMORS[i]
 	book.text = t
 	# gun
-	var fr := GameState.frame_def()
+	var g := GameState.gun()
+	UiKit.clear(gun_tabs)
+	for gi in GameState.guns.size():
+		var gd: Dictionary = GameState.guns[gi]
+		var oc := Color.html(Alchemy.POTIONS[gd["orb"]]["color"]) if gd["orb"] != "" else Color("3a4038")
+		var tb := UiKit.chip("", oc, _select_gun.bind(gi), "", 0)
+		tb.custom_minimum_size = Vector2(76, 40)
+		tb.icon = Sprites.gun_tex(gd["frame"], oc, gd["orb"] != "")
+		tb.expand_icon = true
+		if gi == GameState.current_gun:
+			tb.add_theme_stylebox_override("normal", UiKit.box(Color("2a2228"), UiKit.BRASS, 3, 2))
+		_hover(tb, Attachments.gun_summary(gd))
+		gun_tabs.add_child(tb)
+	var scrap := UiKit.button("Scrap", _scrap_gun, 14)
+	scrap.disabled = GameState.guns.size() <= 1
+	_hover(scrap, "Break down the selected gun. Its attachments go to your spare parts; any potion in the orb is lost.")
+	gun_tabs.add_child(scrap)
 	frame_label.text = "%s — %d slots\nCast delay %.2fs · Reload %.2fs · Ether %d (+%d/s) · Spread %.1f°" % [
-		fr["name"], fr["slots"], fr["cast_delay"], fr["recharge"], int(fr["ether"]), int(fr["regen"]), fr["spread"]]
+		g["name"], g["slots"].size(), g["cast_delay"], g["recharge"], int(g["ether"]), int(g["regen"]), g["spread"]]
+	UiKit.clear(orb_row)
+	if g["orb"] == "":
+		orb_row.add_child(UiKit.label("Orb: empty — click a potion on your belt to pour it in", 14, UiKit.DIM))
+	else:
+		var ol := UiKit.label("Orb: %s (%d shots) — %s" % [Alchemy.potion_name(g["orb"]), g["charges"], Alchemy.INFUSE[g["orb"]]["desc"]], 14, Color.html(Alchemy.POTIONS[g["orb"]]["color"]))
+		ol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ol.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		orb_row.add_child(ol)
+		orb_row.add_child(UiKit.button("Empty", _empty_orb, 14))
 	UiKit.clear(chain_row)
-	for i in GameState.gun_slots.size():
-		var id: String = GameState.gun_slots[i]
+	for i in g["slots"].size():
+		var id: String = g["slots"][i]
 		var b: Button
 		if id == "":
 			b = UiKit.empty_slot(_click_slot.bind(i), 52)
@@ -235,7 +266,7 @@ func refresh() -> void:
 		else:
 			b = _attachment_chip(id, _click_slot.bind(i), 52)
 		chain_row.add_child(b)
-		if i < GameState.gun_slots.size() - 1:
+		if i < g["slots"].size() - 1:
 			var link := ColorRect.new()
 			link.color = UiKit.BRASS.darkened(0.25)
 			link.custom_minimum_size = Vector2(10, 4)
@@ -274,10 +305,9 @@ func refresh() -> void:
 				name_ = d["name"]
 				tip = d["name"] + " — " + d["desc"]
 				col = Color.html(d["color"])
-			"frame":
-				var d: Dictionary = Attachments.FRAMES[it["id"]]
-				name_ = "Gun: " + d["name"]
-				tip = "%s — %s  %d slots, cast %.2fs, reload %.2fs, ether %d. Your attachments carry over." % [d["name"], d["desc"], d["slots"], d["cast_delay"], d["recharge"], int(d["ether"])]
+			"gun":
+				name_ = "Gun: " + it["gun"]["name"]
+				tip = Attachments.gun_summary(it["gun"]) + "\n(You can carry 4 guns.)"
 				col = UiKit.BRASS
 			"heal":
 				name_ = "Bloodletting & rest (full heal)"
@@ -305,7 +335,7 @@ func refresh() -> void:
 			var b := UiKit.chip("", Color.html(d["color"]), _pour.bind(i), "", 52)
 			b.icon = Sprites.flask(Color.html(d["color"]))
 			b.expand_icon = true
-			_hover(b, d["name"] + " — " + d["desc"] + " (click to pour out)")
+			_hover(b, "%s — drink: %s  ·  in a gun: %s  (click to pour into the bench gun)" % [d["name"], d["desc"], Alchemy.INFUSE[id]["desc"]])
 			belt_row.add_child(b)
 
 
@@ -356,10 +386,36 @@ func _on_brew() -> void:
 
 
 func _click_slot(i: int) -> void:
-	var cur: String = GameState.gun_slots[i]
-	GameState.gun_slots[i] = held
+	var g := GameState.gun()
+	var cur: String = g["slots"][i]
+	g["slots"][i] = held
 	held = cur
-	GameState.deck_index = 0
+	g["deck"] = 0
+	GameState.changed.emit()
+
+
+func _select_gun(i: int) -> void:
+	GameState.select_gun(i)
+	GameState.changed.emit()
+
+
+func _scrap_gun() -> void:
+	if GameState.guns.size() <= 1:
+		return
+	var g := GameState.gun()
+	for id in g["slots"]:
+		if id != "":
+			GameState.bag.append(id)
+	GameState.guns.remove_at(GameState.current_gun)
+	GameState.current_gun = 0
+	desc.text = "Scrapped the %s. Its parts are in your spare parts." % g["name"]
+	GameState.changed.emit()
+
+
+func _empty_orb() -> void:
+	var g := GameState.gun()
+	g["orb"] = ""
+	g["charges"] = 0
 	GameState.changed.emit()
 
 
@@ -380,7 +436,12 @@ func _stow() -> void:
 
 
 func _pour(i: int) -> void:
+	var id: String = GameState.potions[i]
+	var g := GameState.gun()
+	g["orb"] = id
+	g["charges"] = Alchemy.ORB_CHARGES
 	GameState.potions[i] = ""
+	desc.text = "Poured %s into the %s: %s." % [Alchemy.potion_name(id), g["name"], Alchemy.INFUSE[id]["desc"]]
 	GameState.changed.emit()
 
 
@@ -396,15 +457,9 @@ func _roll_shop(depth: int) -> void:
 		shop.append({"type": "ingredient", "id": ing[rng.randi() % ing.size()], "price": 8 + depth * 2, "sold": false})
 	var pots := ["theriac", "four_thieves", "greek_fire_flask", "quicksilver"]
 	shop.append({"type": "potion", "id": pots[rng.randi() % pots.size()], "price": 30 + depth * 4, "sold": false})
-	var frames := ["blunderbuss", "repeater", "orb_pistol"]
-	var cur_slots: int = GameState.frame_def()["slots"]
-	var options := []
-	for f in frames:
-		if Attachments.FRAMES[f]["slots"] > cur_slots:
-			options.append(f)
-	if not options.is_empty():
-		var f: String = options[rng.randi() % options.size()]
-		shop.append({"type": "frame", "id": f, "price": Attachments.FRAMES[f]["price"], "sold": false})
+	for k in 2:
+		var g := Attachments.random_gun(rng, depth + 1)
+		shop.append({"type": "gun", "id": "", "gun": g, "price": Attachments.gun_price(g), "sold": false})
 	shop.append({"type": "heal", "id": "", "price": 15 + depth * 5, "sold": false})
 
 
@@ -421,8 +476,10 @@ func _buy(i: int) -> void:
 			if not GameState.add_potion(it["id"]):
 				desc.text = "Your belt is full."
 				return
-		"frame":
-			GameState.set_frame(it["id"])
+		"gun":
+			if not GameState.add_gun(it["gun"]):
+				desc.text = "You can only carry 4 guns. Scrap one at the bench first."
+				return
 		"heal":
 			GameState.hp = GameState.max_hp
 	GameState.gold -= it["price"]

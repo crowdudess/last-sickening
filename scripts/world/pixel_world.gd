@@ -1,8 +1,10 @@
 class_name PixelWorld
 extends Node2D
 ## Chunked falling-sand simulation. One cell == one screen pixel.
-## Cells are stored as interleaved [material, shade] bytes so the whole buffer
-## can be uploaded straight into an RG8 texture; a shader maps it to colors.
+## Material and shade live in two byte arrays that are uploaded as R8 textures
+## in 128x128 tiles (only tiles that changed are re-uploaded); a shader maps
+## material + shade to colours. Only chunks near `focus` are simulated, so
+## very large levels cost no more than small ones.
 
 const CHUNK := 32
 const CSHIFT := 5
@@ -14,7 +16,12 @@ var W := 0
 var H := 0
 var CW := 0
 var CH := 0
-var cells := PackedByteArray()      # 2 bytes per cell: material, shade (0-7)
+const TILE := 128
+const TSHIFT := 7
+const SIM_HALF := Vector2(440, 330)   # simulated area around the focus point
+
+var cells := PackedByteArray()      # material per cell
+var shade := PackedByteArray()      # colour variant 0-7 per cell
 var life := PackedByteArray()       # lifetime for fire / gas
 var stamp := PackedByteArray()      # tick a cell was last updated
 var active := PackedByteArray()     # chunks to update this tick
@@ -22,6 +29,10 @@ var next_active := PackedByteArray()
 var glow := PackedInt32Array()      # emissive cells per chunk (for lighting)
 var tick := 0
 var dirty := true
+var focus := Vector2.ZERO
+var TW := 0
+var TH := 0
+var tile_dirty := PackedByteArray()
 var pending_explosions: Array[Vector2i] = []
 var fx: FX = null
 
@@ -34,9 +45,11 @@ var base_life := PackedByteArray()
 var burn_life := PackedByteArray()
 var palette := PackedColorArray()   # COUNT * 8 shades
 
-var _image: Image
-var _tex: ImageTexture
-var _sprite: Sprite2D
+var _mat_img: Image
+var _shade_img: Image
+var _tiles: Array = []   # [Sprite2D, mat ImageTexture, shade ImageTexture, Rect2i region]
+var _shader: Shader
+var _palette_tex: ImageTexture
 
 
 func setup(w: int, h: int) -> void:
@@ -44,8 +57,10 @@ func setup(w: int, h: int) -> void:
 	H = h
 	CW = (w + CHUNK - 1) / CHUNK
 	CH = (h + CHUNK - 1) / CHUNK
-	cells.resize(W * H * 2)
+	cells.resize(W * H)
 	cells.fill(0)
+	shade.resize(W * H)
+	shade.fill(0)
 	life.resize(W * H)
 	life.fill(0)
 	stamp.resize(W * H)
@@ -57,17 +72,45 @@ func setup(w: int, h: int) -> void:
 	glow.resize(CW * CH)
 	glow.fill(0)
 	_build_tables()
-	_image = Image.create_from_data(W, H, false, Image.FORMAT_RG8, cells)
-	_tex = ImageTexture.create_from_image(_image)
-	_sprite = Sprite2D.new()
-	_sprite.centered = false
-	_sprite.texture = _tex
-	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_shader = _make_shader()
+	_palette_tex = _palette_texture()
+	_mat_img = Image.create_from_data(W, H, false, Image.FORMAT_R8, cells)
+	_shade_img = Image.create_from_data(W, H, false, Image.FORMAT_R8, shade)
+	TW = (W + TILE - 1) / TILE
+	TH = (H + TILE - 1) / TILE
+	tile_dirty.resize(TW * TH)
+	tile_dirty.fill(1)
+	for ty in TH:
+		for tx in TW:
+			_make_tile(tx, ty)
+
+
+## Each tile texture keeps a 1-pixel border from its neighbours so the
+## shader's edge shading works across tile seams.
+func _make_tile(tx: int, ty: int) -> void:
+	var x0 := tx * TILE
+	var y0 := ty * TILE
+	var rx0 := maxi(x0 - 1, 0)
+	var ry0 := maxi(y0 - 1, 0)
+	var rx1 := mini(x0 + TILE + 1, W)
+	var ry1 := mini(y0 + TILE + 1, H)
+	var region := Rect2i(rx0, ry0, rx1 - rx0, ry1 - ry0)
+	var mt := ImageTexture.create_from_image(_mat_img.get_region(region))
+	var st := ImageTexture.create_from_image(_shade_img.get_region(region))
+	var sp := Sprite2D.new()
+	sp.centered = false
+	sp.texture = mt
+	sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sp.position = Vector2(x0, y0)
+	sp.region_enabled = true
+	sp.region_rect = Rect2(x0 - rx0, y0 - ry0, mini(TILE, W - x0), mini(TILE, H - y0))
 	var sm := ShaderMaterial.new()
-	sm.shader = _make_shader()
-	sm.set_shader_parameter("palette", _palette_texture())
-	_sprite.material = sm
-	add_child(_sprite)
+	sm.shader = _shader
+	sm.set_shader_parameter("palette", _palette_tex)
+	sm.set_shader_parameter("shade_tex", st)
+	sp.material = sm
+	add_child(sp)
+	_tiles.append([sp, mt, st, region])
 
 
 func _build_tables() -> void:
@@ -110,13 +153,13 @@ func _make_shader() -> Shader:
 	sh.code = """
 shader_type canvas_item;
 uniform sampler2D palette : filter_nearest;
+uniform sampler2D shade_tex : filter_nearest;
 int kind_of(int mat) {
 	return int(texelFetch(palette, ivec2(8, mat), 0).r * 8.0 + 0.5);
 }
 void fragment() {
-	vec2 d = texture(TEXTURE, UV).rg;
-	int m = int(d.r * 255.0 + 0.5);
-	int s = int(d.g * 255.0 + 0.5);
+	int m = int(texture(TEXTURE, UV).r * 255.0 + 0.5);
+	int s = int(texture(shade_tex, UV).r * 255.0 + 0.5);
 	vec4 c = texelFetch(palette, ivec2(s & 7, m), 0);
 	vec2 px = UV / TEXTURE_PIXEL_SIZE;
 	// Rim shading: solids get a lit top edge and a dark outline where exposed.
@@ -147,10 +190,19 @@ void fragment() {
 
 
 func _process(_delta: float) -> void:
-	if dirty:
-		_image.set_data(W, H, false, Image.FORMAT_RG8, cells)
-		_tex.update(_image)
-		dirty = false
+	if not dirty:
+		return
+	dirty = false
+	_mat_img.set_data(W, H, false, Image.FORMAT_R8, cells)
+	_shade_img.set_data(W, H, false, Image.FORMAT_R8, shade)
+	for ti in tile_dirty.size():
+		if tile_dirty[ti] == 0:
+			continue
+		tile_dirty[ti] = 0
+		var t: Array = _tiles[ti]
+		var region: Rect2i = t[3]
+		(t[1] as ImageTexture).update(_mat_img.get_region(region))
+		(t[2] as ImageTexture).update(_shade_img.get_region(region))
 
 
 # ---------------------------------------------------------------- access
@@ -162,20 +214,20 @@ func in_bounds(x: int, y: int) -> bool:
 func get_mat(x: int, y: int) -> int:
 	if x < 0 or y < 0 or x >= W or y >= H:
 		return Mat.ROCK
-	return cells[(y * W + x) * 2]
+	return cells[y * W + x]
 
 
 func solid_at(x: int, y: int) -> bool:
 	if x < 0 or y < 0 or x >= W or y >= H:
 		return true
-	var k: int = kind[cells[(y * W + x) * 2]]
+	var k: int = kind[cells[y * W + x]]
 	return k == Mat.K_STATIC or k == Mat.K_POWDER
 
 
 func liquid_at(x: int, y: int) -> bool:
 	if x < 0 or y < 0 or x >= W or y >= H:
 		return false
-	return kind[cells[(y * W + x) * 2]] == Mat.K_LIQUID
+	return kind[cells[y * W + x]] == Mat.K_LIQUID
 
 
 func color_of(m: int, shade: int = 4) -> Color:
@@ -189,8 +241,8 @@ func set_cell(x: int, y: int, m: int, l: int = -1) -> void:
 
 
 func set_i(i: int, m: int, l: int = -1) -> void:
-	cells[i * 2] = m
-	cells[i * 2 + 1] = randi() & 7
+	cells[i] = m
+	shade[i] = randi() & 7
 	if l < 0:
 		var bl: int = base_life[m]
 		l = mini(255, bl + (randi() % (bl / 2 + 1))) if bl > 0 else 0
@@ -199,21 +251,21 @@ func set_i(i: int, m: int, l: int = -1) -> void:
 	dirty = true
 
 
-## Bulk-load a generated level. `shades` may be empty for random shading.
+## Bulk-load a generated level (no per-cell loop: the arrays are adopted as-is).
 func load_cells(mats: PackedByteArray, shades: PackedByteArray) -> void:
-	var has_shades := shades.size() == W * H
-	for i in W * H:
-		var m: int = mats[i]
-		cells[i * 2] = m
-		cells[i * 2 + 1] = (shades[i] if has_shades else randi()) & 7
-		var bl: int = base_life[m]
-		life[i] = bl + (randi() % (bl / 2 + 1)) if bl > 0 else 0
+	cells = mats
+	if shades.size() == W * H:
+		shade = shades
+	life.fill(0)
 	active.fill(1)
 	next_active.fill(1)
+	tile_dirty.fill(1)
 	dirty = true
 
 
 func _wake(x: int, y: int) -> void:
+	tile_dirty[(y >> TSHIFT) * TW + (x >> TSHIFT)] = 1
+	dirty = true
 	var cx := x >> CSHIFT
 	var cy := y >> CSHIFT
 	next_active[cy * CW + cx] = 1
@@ -240,21 +292,18 @@ func wake_rect(r: Rect2i) -> void:
 
 
 func _swap(i: int, j: int, t: int) -> void:
-	var a := i * 2
-	var b := j * 2
-	var m: int = cells[a]
-	var s: int = cells[a + 1]
-	cells[a] = cells[b]
-	cells[a + 1] = cells[b + 1]
-	cells[b] = m
-	cells[b + 1] = s
+	var m: int = cells[i]
+	cells[i] = cells[j]
+	cells[j] = m
+	var sh: int = shade[i]
+	shade[i] = shade[j]
+	shade[j] = sh
 	var l: int = life[i]
 	life[i] = life[j]
 	life[j] = l
 	stamp[j] = t
 	_wake(i % W, i / W)
 	_wake(j % W, j / W)
-	dirty = true
 
 
 # ---------------------------------------------------------------- simulation
@@ -269,9 +318,21 @@ func step() -> void:
 	next_active = tmp
 	next_active.fill(0)
 	var lf := (t & 1) == 0
-	for cy in range(CH - 1, -1, -1):
-		for k in CW:
-			var cx: int = k if lf else CW - 1 - k
+	var wx0 := clampi(int(focus.x - SIM_HALF.x) >> CSHIFT, 0, CW - 1)
+	var wx1 := clampi(int(focus.x + SIM_HALF.x) >> CSHIFT, 0, CW - 1)
+	var wy0 := clampi(int(focus.y - SIM_HALF.y) >> CSHIFT, 0, CH - 1)
+	var wy1 := clampi(int(focus.y + SIM_HALF.y) >> CSHIFT, 0, CH - 1)
+	# Chunks outside the window stay asleep-but-pending until the doctor comes near.
+	for ci in active.size():
+		if active[ci] == 1:
+			var cx := ci % CW
+			var cy := ci / CW
+			if cx < wx0 or cx > wx1 or cy < wy0 or cy > wy1:
+				next_active[ci] = 1
+	var span := wx1 - wx0 + 1
+	for cy in range(wy1, wy0 - 1, -1):
+		for k in span:
+			var cx: int = wx0 + k if lf else wx1 - k
 			var ci := cy * CW + cx
 			if active[ci] == 0:
 				continue
@@ -290,7 +351,7 @@ func _update_chunk(cx: int, cy: int, t: int, lf: bool) -> int:
 		for k in span:
 			var x: int = x0 + k if lf else x1 - 1 - k
 			var i := row + x
-			var m: int = cells[i * 2]
+			var m: int = cells[i]
 			if m == 0:
 				continue
 			var kd: int = kind[m]
@@ -327,10 +388,10 @@ func _diag(x: int, y: int, i: int, m: int, dx: int, dy: int, t: int) -> bool:
 	var ny := y + dy
 	if nx < 0 or nx >= W or ny < 0 or ny >= H:
 		return false
-	if not _displaceable(m, cells[(y * W + nx) * 2]):
+	if not _displaceable(m, cells[y * W + nx]):
 		return false
 	var j := ny * W + nx
-	if not _displaceable(m, cells[j * 2]):
+	if not _displaceable(m, cells[j]):
 		return false
 	_swap(i, j, t)
 	return true
@@ -340,7 +401,7 @@ func _powder(x: int, y: int, i: int, m: int, t: int) -> void:
 	if y + 1 >= H:
 		return
 	var b := i + W
-	if _displaceable(m, cells[b * 2]):
+	if _displaceable(m, cells[b]):
 		_swap(i, b, t)
 		return
 	var dx := 1 if (randi() & 1) == 1 else -1
@@ -352,11 +413,11 @@ func _powder(x: int, y: int, i: int, m: int, t: int) -> void:
 func _liquid(x: int, y: int, i: int, m: int, t: int) -> void:
 	if m == Mat.LAVA or m == Mat.ACID or m == Mat.PLAGUE or m == Mat.SEWAGE:
 		_react(x, y, i, m)
-		if cells[i * 2] != m:
+		if cells[i] != m:
 			return
 	if y + 1 < H:
 		var b := i + W
-		if _displaceable(m, cells[b * 2]):
+		if _displaceable(m, cells[b]):
 			_swap(i, b, t)
 			return
 		var dx := 1 if (randi() & 1) == 1 else -1
@@ -382,9 +443,9 @@ func _flow(x: int, y: int, i: int, m: int, dir: int, sp: int, t: int) -> bool:
 		if nx < 0 or nx >= W:
 			return false
 		var j := y * W + nx
-		if not _displaceable(m, cells[j * 2]):
+		if not _displaceable(m, cells[j]):
 			return false
-		if _displaceable(m, cells[(j + W) * 2]):
+		if _displaceable(m, cells[j + W]):
 			_swap(i, j, t)
 			return true
 	return false
@@ -398,7 +459,7 @@ func _react(x: int, y: int, i: int, m: int) -> void:
 			if nx < 0 or ny < 0 or nx >= W or ny >= H:
 				continue
 			var j := ny * W + nx
-			var o: int = cells[j * 2]
+			var o: int = cells[j]
 			if o == Mat.WATER or o == Mat.VINEGAR or o == Mat.BLOOD:
 				set_i(j, Mat.STEAM)
 				set_i(i, Mat.ROCK)
@@ -414,7 +475,7 @@ func _react(x: int, y: int, i: int, m: int) -> void:
 			if nx < 0 or ny < 0 or nx >= W or ny >= H:
 				continue
 			var j := ny * W + nx
-			var o: int = cells[j * 2]
+			var o: int = cells[j]
 			if o == 0 or o == Mat.ACID:
 				continue
 			var ko: int = kind[o]
@@ -426,10 +487,10 @@ func _react(x: int, y: int, i: int, m: int) -> void:
 			return
 		_wake(x, y)
 	elif m == Mat.SEWAGE:
-		if y > 0 and randi() % 2500 == 0 and cells[(i - W) * 2] == 0:
+		if y > 0 and randi() % 2500 == 0 and cells[i - W] == 0:
 			set_i(i - W, Mat.MIASMA, 60 + randi() % 60)
 	elif m == Mat.PLAGUE:
-		if y > 0 and randi() % 500 == 0 and cells[(i - W) * 2] == 0:
+		if y > 0 and randi() % 500 == 0 and cells[i - W] == 0:
 			set_i(i - W, Mat.MIASMA)
 		for n in 4:
 			var nx: int = x + DX4[n]
@@ -437,7 +498,7 @@ func _react(x: int, y: int, i: int, m: int) -> void:
 			if nx < 0 or ny < 0 or nx >= W or ny >= H:
 				continue
 			var j := ny * W + nx
-			if cells[j * 2] == Mat.VINEGAR:
+			if cells[j] == Mat.VINEGAR:
 				set_i(i, Mat.WATER)
 				set_i(j, Mat.STEAM)
 				return
@@ -455,7 +516,7 @@ func _gas(x: int, y: int, i: int, m: int, t: int) -> void:
 	_wake(x, y)
 	if y > 0 and randi() % 4 != 0:
 		var u := i - W
-		if _displaceable(m, cells[u * 2]):
+		if _displaceable(m, cells[u]):
 			_swap(i, u, t)
 			return
 	var dx := 1 if (randi() & 1) == 1 else -1
@@ -464,7 +525,7 @@ func _gas(x: int, y: int, i: int, m: int, t: int) -> void:
 	var nx := x + dx
 	if nx >= 0 and nx < W:
 		var j := y * W + nx
-		if cells[j * 2] == 0:
+		if cells[j] == 0:
 			_swap(i, j, t)
 
 
@@ -474,7 +535,7 @@ func _fire(x: int, y: int, i: int, t: int) -> void:
 		set_i(i, Mat.SMOKE if randi() % 3 == 0 else Mat.AIR)
 		return
 	life[i] = l - 1
-	cells[i * 2 + 1] = clampi((l >> 2) - 2 + (randi() % 4), 0, 7)
+	shade[i] = clampi((l >> 2) - 2 + (randi() % 4), 0, 7)
 	dirty = true
 	_wake(x, y)
 	for n in 4:
@@ -483,7 +544,7 @@ func _fire(x: int, y: int, i: int, t: int) -> void:
 		if nx < 0 or ny < 0 or nx >= W or ny >= H:
 			continue
 		var j := ny * W + nx
-		var o: int = cells[j * 2]
+		var o: int = cells[j]
 		if o == Mat.WATER or o == Mat.VINEGAR:
 			if randi() % 3 == 0:
 				set_i(j, Mat.STEAM)
@@ -494,7 +555,7 @@ func _fire(x: int, y: int, i: int, t: int) -> void:
 			_ignite(j, nx, ny, o)
 	if y > 0 and randi() % 7 == 0:
 		var u := i - W
-		if cells[u * 2] == 0:
+		if cells[u] == 0:
 			if randi() % 4 == 0:
 				set_i(u, Mat.SMOKE)
 			elif l < 40:
@@ -537,7 +598,7 @@ func explode(cx: int, cy: int, r: int, power: int, fire_chance: float = 0.0, deb
 			if x < 0 or x >= W:
 				continue
 			var i := y * W + x
-			var m: int = cells[i * 2]
+			var m: int = cells[i]
 			if m == 0:
 				if fire_chance > 0.0 and randf() < fire_chance * 0.5:
 					set_i(i, Mat.FIRE, 6 + randi() % 14)
@@ -562,7 +623,7 @@ func explode(cx: int, cy: int, r: int, power: int, fire_chance: float = 0.0, deb
 					dep = 0
 				var dir := Vector2(dx, dy)
 				dir = dir.normalized() if dir.length_squared() > 0.0 else Vector2.UP
-				fx.spawn(Vector2(x, y), dir * randf_range(50, 170) + Vector2(0, -50), color_of(m, cells[i * 2 + 1]), randf_range(0.5, 1.6), dep)
+				fx.spawn(Vector2(x, y), dir * randf_range(50, 170) + Vector2(0, -50), color_of(m, shade[i]), randf_range(0.5, 1.6), dep)
 			killed += 1
 			if fire_chance > 0.0 and randf() < fire_chance:
 				set_i(i, Mat.FIRE, 10 + randi() % 30)
@@ -622,12 +683,15 @@ func clear_line(a: Vector2i, b: Vector2i) -> bool:
 
 
 func glow_lights() -> Array:
-	## Returns [world_pos, strength] for chunks with emissive cells.
+	## Returns [world_pos, strength] for chunks near the focus with emissive cells.
 	var out := []
-	for ci in glow.size():
-		var g: int = glow[ci]
-		if g > 3:
-			var cx := ci % CW
-			var cy := ci / CW
-			out.append([Vector2(cx * CHUNK + CHUNK / 2, cy * CHUNK + CHUNK / 2), g])
+	var wx0 := clampi(int(focus.x - SIM_HALF.x) >> CSHIFT, 0, CW - 1)
+	var wx1 := clampi(int(focus.x + SIM_HALF.x) >> CSHIFT, 0, CW - 1)
+	var wy0 := clampi(int(focus.y - SIM_HALF.y) >> CSHIFT, 0, CH - 1)
+	var wy1 := clampi(int(focus.y + SIM_HALF.y) >> CSHIFT, 0, CH - 1)
+	for cy in range(wy0, wy1 + 1):
+		for cx in range(wx0, wx1 + 1):
+			var g: int = glow[cy * CW + cx]
+			if g > 3:
+				out.append([Vector2(cx * CHUNK + CHUNK / 2, cy * CHUNK + CHUNK / 2), g])
 	return out

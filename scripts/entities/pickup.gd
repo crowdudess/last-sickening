@@ -2,7 +2,8 @@ class_name Pickup
 extends PixelBody
 ## Gold, ingredients, potions and attachment reliquaries lying in the world.
 
-var kind := "gold"     # gold | ingredient | potion | attachment
+var kind := "gold"     # gold | ingredient | potion | attachment | gun
+var gun_data: Dictionary = {}
 var id := ""
 var amount := 1
 var bob := 0.0
@@ -29,6 +30,11 @@ func _ready() -> void:
 			spr.texture = Sprites.tex("chest", Sprites.CHEST)
 			half_w = 4
 			height = 7
+		"gun":
+			var orb: String = gun_data["orb"]
+			spr.texture = Sprites.gun_tex(gun_data["frame"], Color.html(Alchemy.POTIONS[orb]["color"]) if orb != "" else Color.BLACK, orb != "")
+			half_w = 5
+			height = 6
 	spr.position = Vector2(-spr.texture.get_width() / 2, -spr.texture.get_height() + 1)
 	add_child(spr)
 
@@ -37,11 +43,16 @@ func _physics_process(delta: float) -> void:
 	if level == null:
 		return
 	grace -= delta
+	var f := level.world.focus
+	if absf(position.x - f.x) > 460.0 or absf(position.y - f.y) > 340.0:
+		return
 	vel.x = move_toward(vel.x, 0.0, 120.0 * delta)
 	physics_move(delta)
 	bob += delta * 3.0
 	spr.position.y = -spr.texture.get_height() + 1 + (round(sin(bob)) if kind != "attachment" else 0.0)
 	var pl := level.player
+	if kind == "gun":
+		return   # guns are taken deliberately with [E]
 	if grace <= 0.0 and pl != null and not pl.dead and rect().grow(2.0).intersects(pl.rect()):
 		_collect()
 
@@ -68,3 +79,8 @@ func _collect() -> void:
 func _process(_delta: float) -> void:
 	if level != null and kind == "attachment":
 		level.add_light(center(), 30.0, Color(1.0, 0.8, 0.4), 0.6)
+	elif level != null and kind == "gun":
+		var c := Color(1.0, 0.85, 0.5)
+		if gun_data["orb"] != "":
+			c = Color.html(Alchemy.POTIONS[gun_data["orb"]]["color"])
+		level.add_light(center(), 34.0 + sin(bob * 1.5) * 4.0, c, 0.75)

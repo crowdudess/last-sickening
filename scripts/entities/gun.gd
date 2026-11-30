@@ -1,22 +1,26 @@
 class_name Gun
 extends RefCounted
-## Reads the attachment chain in GameState.gun_slots and turns it into shots.
+## Runtime side of one gun dictionary (see Attachments.new_gun): reads its
+## attachment chain left to right and turns it into shots. A potion poured
+## into the gun's glass orb infuses every shot until its charges run out.
 
+var data: Dictionary
 var ether := 0.0
 var cooldown := 0.0
 var recharging := false
 
 
-func frame() -> Dictionary:
-	return GameState.frame_def()
+func _init(d: Dictionary) -> void:
+	data = d
+	ether = d["ether"]
 
 
 func ether_max() -> float:
-	return frame()["ether"]
+	return data["ether"]
 
 
 func update(delta: float, regen_mult: float) -> void:
-	ether = minf(ether_max(), ether + frame()["regen"] * regen_mult * delta)
+	ether = minf(ether_max(), ether + data["regen"] * regen_mult * delta)
 	if cooldown > 0.0:
 		cooldown -= delta
 		if cooldown <= 0.0:
@@ -27,16 +31,22 @@ func ready_to_fire() -> bool:
 	return cooldown <= 0.0
 
 
+func infusion() -> Dictionary:
+	if data["orb"] == "" or data["charges"] <= 0:
+		return {}
+	return Alchemy.INFUSE.get(data["orb"], {})
+
+
 ## Draws the next cast from the chain. Returns an Array of shots:
 ## {"params": Dictionary, "payload": Array(of shots)}. Empty if nothing fired.
 func cast(damage_mult: float) -> Array:
-	var slots: Array = GameState.gun_slots
-	var start_index := GameState.deck_index
-	var fr := frame()
+	var slots: Array = data["slots"]
+	var start_index: int = data["deck"]
+	var inf := infusion()
 	var mods: Array = []
 	var needed := 1
 	var cost := 0.0
-	var delay: float = fr["cast_delay"]
+	var delay: float = data["cast_delay"]
 	var shots: Array = []
 	var couple_next := false
 	var carrier: Dictionary = {}
@@ -44,11 +54,11 @@ func cast(damage_mult: float) -> Array:
 	var guard := 0
 	while needed > 0 and guard < 64:
 		guard += 1
-		if GameState.deck_index >= slots.size():
+		if data["deck"] >= slots.size():
 			wrapped = true
 			break
-		var id: String = slots[GameState.deck_index]
-		GameState.deck_index += 1
+		var id: String = slots[data["deck"]]
+		data["deck"] += 1
 		if id == "":
 			continue
 		var d := Attachments.get_def(id)
@@ -63,10 +73,9 @@ func cast(damage_mult: float) -> Array:
 				couple_next = true
 				needed += 1
 			"round":
-				var shot := {"params": _params(d, mods, damage_mult), "payload": []}
+				var shot := {"params": _params(d, mods, damage_mult, inf), "payload": []}
 				needed -= 1
 				if not carrier.is_empty():
-					# This round becomes the payload of the coupled one.
 					carrier["payload"].append(shot)
 					carrier = {}
 				else:
@@ -74,34 +83,46 @@ func cast(damage_mult: float) -> Array:
 				if couple_next:
 					couple_next = false
 					carrier = shot
-	if GameState.deck_index >= slots.size():
+	if data["deck"] >= slots.size():
 		wrapped = true
 	if shots.is_empty():
 		if wrapped:
-			GameState.deck_index = 0
-			cooldown = fr["recharge"]
+			data["deck"] = 0
+			cooldown = data["recharge"]
 			recharging = true
 		return []
+	if inf.get("ether_free", false):
+		cost = 0.0
 	if cost > ether:
-		GameState.deck_index = start_index
+		data["deck"] = start_index
 		cooldown = 0.12
 		return []
 	ether -= cost
+	delay *= inf.get("delay_mul", 1.0)
+	if not inf.is_empty():
+		data["charges"] -= 1
+		if data["charges"] <= 0:
+			data["orb"] = ""
+			GameState.say("The orb runs dry.", Color(0.7, 0.7, 0.6))
 	if wrapped:
-		GameState.deck_index = 0
-		cooldown = maxf(delay, 0.03) + fr["recharge"]
+		data["deck"] = 0
+		cooldown = maxf(delay, 0.03) + data["recharge"]
 		recharging = true
 	else:
 		cooldown = maxf(delay, 0.03)
 	return shots
 
 
-func _params(d: Dictionary, mods: Array, damage_mult: float) -> Dictionary:
+func _params(d: Dictionary, mods: Array, damage_mult: float, inf: Dictionary) -> Dictionary:
 	var p: Dictionary = d["proj"].duplicate()
 	p["damage"] = p.get("damage", 5.0)
-	p["spread"] = p.get("spread", 0.0) + frame()["spread"]
+	p["spread"] = p.get("spread", 0.0) + data["spread"]
+	var all_mods: Array = []
 	for md in mods:
-		var mm: Dictionary = md.get("mods", {})
+		all_mods.append(md.get("mods", {}))
+	if not inf.is_empty():
+		all_mods.append(inf)
+	for mm in all_mods:
 		if mm.has("speed_mul"): p["speed"] *= mm["speed_mul"]
 		if mm.has("damage_add"): p["damage"] += mm["damage_add"]
 		if mm.has("damage_mul"): p["damage"] *= mm["damage_mul"]
@@ -112,8 +133,16 @@ func _params(d: Dictionary, mods: Array, damage_mult: float) -> Dictionary:
 		if mm.has("bounce_add"): p["bounce"] = p.get("bounce", 0) + mm["bounce_add"]
 		if mm.has("life_mul"): p["life"] *= mm["life_mul"]
 		if mm.has("gravity_add"): p["gravity"] = p.get("gravity", 0.0) + mm["gravity_add"]
+		if mm.has("gravity_mul"): p["gravity"] = p.get("gravity", 0.0) * mm["gravity_mul"]
 		if mm.get("homing", false): p["homing"] = true
 		if mm.get("ignite", false): p["ignite"] = true
 		if mm.has("trail"): p["trail"] = mm["trail"]
+		if mm.has("leech"): p["leech"] = p.get("leech", 0.0) + mm["leech"]
+		if mm.has("holy"): p["holy"] = maxf(p.get("holy", 1.0), mm["holy"])
+		if mm.has("spawn_mat"):
+			p["spawn_mat"] = mm["spawn_mat"]
+			p["spawn_count"] = mm["spawn_count"]
+	if not inf.is_empty():
+		p["infused"] = data["orb"]
 	p["damage"] *= damage_mult
 	return p

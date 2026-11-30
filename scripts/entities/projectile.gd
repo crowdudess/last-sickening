@@ -30,6 +30,11 @@ func setup(lv: Level, params: Dictionary, origin: Vector2, dir: Vector2, player_
 	pierce = int(p.get("pierce", 0))
 	color = Color.html(p.get("color", "ffffff"))
 	size = int(p.get("size", 1))
+	if p.has("infused"):
+		color = color.lerp(Color.html(Alchemy.POTIONS[p["infused"]]["color"]), 0.65)
+		size = maxi(size, 2)
+		if float(p.get("light", 0.0)) < 18.0:
+			p["light"] = 18.0
 
 
 func _physics_process(delta: float) -> void:

@@ -1,10 +1,11 @@
 extends Node
-## Persistent data for the current run: health, gold, satchel, potion belt, gun.
+## Persistent data for the current run: health, gold, satchel, potion belt, guns.
 
 signal changed
 signal toast(text: String, color: Color)
 
 const BELT_SIZE := 4
+const MAX_GUNS := 4
 
 var depth := 1
 var gold := 0
@@ -16,10 +17,9 @@ var ingredients := {}          # id -> count
 var potions: Array = []        # potion ids or "" for empty
 var selected_potion := 0
 var known_recipes := {}        # recipe key -> potion id
-var gun_frame := "pepperbox"
-var gun_slots: Array = []      # attachment ids or ""
+var guns: Array = []           # gun dictionaries, see Attachments.new_gun()
+var current_gun := 0
 var bag: Array = []            # spare attachments
-var deck_index := 0            # shared with Gun so the HUD can show the next slot
 
 
 func reset_run() -> void:
@@ -34,30 +34,31 @@ func reset_run() -> void:
 	potions = ["theriac", "", "", ""]
 	selected_potion = 0
 	known_recipes = {}
-	gun_slots = []
 	bag = ["brimstone", "twin_barrel", "quarry_chisel"]
-	set_frame("pepperbox")
-	gun_slots[0] = "iron_shot"
-	gun_slots[1] = "iron_shot"
-	gun_slots[2] = "vinegar_spray"
+	var g := Attachments.new_gun("pepperbox")
+	g["name"] = "Your Rusty Pepperbox"
+	g["slots"] = ["iron_shot", "iron_shot", "vinegar_spray", ""]
+	guns = [g]
+	current_gun = 0
 	changed.emit()
 
 
-func frame_def() -> Dictionary:
-	return Attachments.FRAMES[gun_frame]
+func gun() -> Dictionary:
+	return guns[current_gun]
 
 
-func set_frame(id: String) -> void:
-	gun_frame = id
-	var n: int = Attachments.FRAMES[id]["slots"]
-	while gun_slots.size() > n:
-		var a: String = gun_slots.pop_back()
-		if a != "":
-			bag.append(a)
-	while gun_slots.size() < n:
-		gun_slots.append("")
-	deck_index = 0
+func add_gun(g: Dictionary) -> bool:
+	if guns.size() >= MAX_GUNS:
+		return false
+	guns.append(g)
 	changed.emit()
+	return true
+
+
+func select_gun(i: int) -> void:
+	if i >= 0 and i < guns.size() and i != current_gun:
+		current_gun = i
+		changed.emit()
 
 
 func add_gold(n: int) -> void:

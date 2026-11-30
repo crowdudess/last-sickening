@@ -110,6 +110,89 @@ const FRAMES := {
 }
 
 
+const ADJECTIVES := ["Rusted", "Blessed", "Heretic's", "Gilded", "Plague-touched", "Monk's",
+	"Smuggler's", "Black", "Bone-inlaid", "Templar", "Grave-robber's", "Alchemist's", "Inquisitor's"]
+
+
+## A gun is a plain dictionary so it can live in GameState, on the floor, or in a shop.
+static func new_gun(frame_id: String) -> Dictionary:
+	var f: Dictionary = FRAMES[frame_id]
+	var slots: Array = []
+	for i in f["slots"]:
+		slots.append("")
+	return {
+		"frame": frame_id, "name": f["name"], "slots": slots,
+		"cast_delay": f["cast_delay"], "recharge": f["recharge"], "ether": f["ether"],
+		"regen": f["regen"], "spread": f["spread"], "orb": "", "charges": 0, "deck": 0,
+	}
+
+
+## A looted gun: random frame for the depth, jittered stats, random attachments,
+## sometimes a potion already sloshing in its orb.
+static func random_gun(rng: RandomNumberGenerator, depth: int) -> Dictionary:
+	var pool := [["pepperbox", 30], ["blunderbuss", 30], ["repeater", 18 + depth * 3], ["orb_pistol", 4 + depth * 4]]
+	var total := 0
+	for e in pool:
+		total += e[1]
+	var r := rng.randi() % total
+	var fid: String = pool[0][0]
+	for e in pool:
+		r -= e[1]
+		if r < 0:
+			fid = e[0]
+			break
+	var g := new_gun(fid)
+	g["name"] = "%s %s" % [ADJECTIVES[rng.randi() % ADJECTIVES.size()], FRAMES[fid]["name"].split(" ")[-1]]
+	g["cast_delay"] = snappedf(g["cast_delay"] * rng.randf_range(0.7, 1.3), 0.01)
+	g["recharge"] = snappedf(g["recharge"] * rng.randf_range(0.7, 1.35), 0.01)
+	g["ether"] = roundf(g["ether"] * rng.randf_range(0.8, 1.3) + depth * 10)
+	g["regen"] = roundf(g["regen"] * rng.randf_range(0.8, 1.35))
+	g["spread"] = snappedf(g["spread"] * rng.randf_range(0.5, 1.5), 0.1)
+	var n_slots := clampi(g["slots"].size() + rng.randi_range(-1, 1 + depth / 3), 3, 12)
+	var slots: Array = []
+	for i in n_slots:
+		slots.append("")
+	var rounds := []
+	var others := []
+	for id in DEFS:
+		if DEFS[id]["kind"] == "round":
+			rounds.append(id)
+		else:
+			others.append(id)
+	var fill := rng.randi_range(maxi(1, n_slots / 2), n_slots)
+	for i in fill:
+		if i == fill - 1 or rng.randf() < 0.55:
+			slots[i] = rounds[rng.randi() % rounds.size()]
+		else:
+			slots[i] = others[rng.randi() % others.size()]
+	g["slots"] = slots
+	if rng.randf() < 0.3:
+		var pots := Alchemy.POTIONS.keys()
+		pots.erase("sludge")
+		g["orb"] = pots[rng.randi() % pots.size()]
+		g["charges"] = Alchemy.ORB_CHARGES / 2
+	return g
+
+
+static func gun_price(g: Dictionary) -> int:
+	var p: int = FRAMES[g["frame"]]["price"] / 2 + 30
+	for id in g["slots"]:
+		if id != "":
+			p += int(DEFS[id]["price"] * 0.4)
+	return p
+
+
+static func gun_summary(g: Dictionary) -> String:
+	var abbrs: PackedStringArray = []
+	for id in g["slots"]:
+		abbrs.append(DEFS[id]["abbr"] if id != "" else "--")
+	var orb := ""
+	if g["orb"] != "":
+		orb = "  ·  orb: %s (%d)" % [Alchemy.potion_name(g["orb"]), g["charges"]]
+	return "%s — %d slots [%s]\ncast %.2fs · reload %.2fs · ether %d (+%d/s) · spread %.1f°%s" % [
+		g["name"], g["slots"].size(), " ".join(abbrs), g["cast_delay"], g["recharge"], int(g["ether"]), int(g["regen"]), g["spread"], orb]
+
+
 static func get_def(id: String) -> Dictionary:
 	return DEFS.get(id, {})
 

@@ -5,8 +5,8 @@ extends Node2D
 signal completed
 signal player_died
 
-const WORLD_W := 640
-const WORLD_H := 720
+const WORLD_W := 1280
+const WORLD_H := 1920
 
 var depth := 1
 var biome := "sewers"
@@ -87,16 +87,22 @@ func build(d: int) -> void:
 	var items: Array = info["items"]
 	for k in items.size():
 		var p: Vector2 = Vector2(items[k])
-		if k < 2:
+		if k < 5:
 			spawn_pickup("attachment", Attachments.random_id(rng), 1, p)
-		elif k < 3:
-			spawn_pickup("potion", ["theriac", "four_thieves", "quicksilver", "greek_fire_flask"][rng.randi() % 4], 1, p)
-		elif k < 11:
+		elif k < 10:
+			spawn_pickup("potion", ["theriac", "four_thieves", "quicksilver", "greek_fire_flask", "acid_flask", "salamander"][rng.randi() % 6], 1, p)
+		elif k < 50:
 			spawn_pickup("ingredient", ing_pool[rng.randi() % ing_pool.size()], 1, p)
 		else:
 			spawn_pickup("gold", "", rng.randi_range(5, 15) + depth * 2, p)
 	for cp in info["crypts"]:
 		spawn_pickup("attachment", Attachments.random_id(rng), 1, Vector2(cp))
+	for gp in info["armory_guns"]:
+		spawn_gun(Attachments.random_gun(rng, depth), Vector2(gp))
+	for gp in info["loose_guns"]:
+		spawn_gun(Attachments.random_gun(rng, depth), Vector2(gp))
+	for ap in info["armories"]:
+		_add_prop("banner", Vector2(ap))
 
 	camera = Camera2D.new()
 	camera.limit_left = 0
@@ -148,48 +154,68 @@ func intro_running() -> bool:
 
 # ------------------------------------------------------------------ backdrop
 
-func _make_backdrop() -> Sprite2D:
-	var w := WORLD_W / 2
-	var h := WORLD_H / 2
+func _make_backdrop() -> Node2D:
+	var root := Node2D.new()
+	# Biome wall pattern at quarter resolution: big, dim masonry far behind.
+	var w := WORLD_W / 4
+	var h := WORLD_H / 4
 	var n := FastNoiseLite.new()
 	n.seed = rng.randi()
-	n.frequency = 0.04
+	n.frequency = 0.05
 	n.fractal_octaves = 3
 	var noise := n.get_image(w, h, false, false, true)
 	noise.convert(Image.FORMAT_L8)
 	var nd := noise.get_data()
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var sky_h := surface_y / 2 if surface_y >= 0 else -1
+	var bytes := PackedByteArray()
+	bytes.resize(w * h * 3)
+	var c := Color()
 	for y in h:
 		for x in w:
 			var v: float = nd[y * w + x] / 255.0
-			var c: Color
-			if y <= sky_h:
-				c = Color("06070c").lerp(Color("161a28"), float(y) / maxf(1.0, sky_h))
-			else:
-				match biome:
-					"sewers":
-						var row := y >> 2
-						var xo := x + (row & 1) * 4
-						var mortar := (y & 3) == 3 or (xo & 7) == 7
-						c = Color("060606") if mortar else Color("0f0e0c").lerp(Color("181612"), float(LevelGen._hash(xo >> 3, row) % 4) / 3.0)
-						c = c.darkened(v * 0.35)
-					"catacombs":
-						var trow := y >> 3
-						var xo := x + (trow & 1) * 4
-						var digit: int = LevelGen.SKULL_TILE[y & 7].unicode_at(xo & 7) - 48
-						c = Color("070605").lerp(Color("2a251e"), digit / 7.0).darkened(0.25 + v * 0.3)
-					_:
-						c = Color("09080c").lerp(Color("15131a"), floor(v * 4.0) / 4.0)
-			img.set_pixel(x, y, c)
-	if sky_h > 0:
-		_draw_town(img, w, sky_h)
+			match biome:
+				"sewers":
+					var row := y >> 2
+					var xo := x + (row & 1) * 4
+					if (y & 3) == 3 or (xo & 7) == 7:
+						c = Color("060606")
+					else:
+						c = Color("0f0e0c").lerp(Color("181612"), float(LevelGen._hash(xo >> 3, row) % 4) / 3.0)
+					c = c.darkened(v * 0.35)
+				"catacombs":
+					var trow := y >> 3
+					var xo := x + (trow & 1) * 4
+					var digit: int = LevelGen.SKULL_TILE[y & 7].unicode_at(xo & 7) - 48
+					c = Color("070605").lerp(Color("241f19"), digit / 7.0).darkened(0.3 + v * 0.3)
+				_:
+					c = Color("09080c").lerp(Color("15131a"), floor(v * 4.0) / 4.0)
+			var o := (y * w + x) * 3
+			bytes[o] = c.r8
+			bytes[o + 1] = c.g8
+			bytes[o + 2] = c.b8
+	var img := Image.create_from_data(w, h, false, Image.FORMAT_RGB8, bytes)
 	var s := Sprite2D.new()
 	s.texture = ImageTexture.create_from_image(img)
 	s.centered = false
-	s.scale = Vector2(2, 2)
+	s.scale = Vector2(4, 4)
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	return s
+	root.add_child(s)
+	# Night sky and the town skyline above the street (depth 1 only).
+	if surface_y >= 0:
+		var sw := WORLD_W / 2
+		var sh := surface_y / 2 + 1
+		var sky := Image.create(sw, sh, false, Image.FORMAT_RGBA8)
+		for y in sh:
+			var col := Color("06070c").lerp(Color("161a28"), float(y) / sh)
+			for x in sw:
+				sky.set_pixel(x, y, col)
+		_draw_town(sky, sw, sh - 1)
+		var ss := Sprite2D.new()
+		ss.texture = ImageTexture.create_from_image(sky)
+		ss.centered = false
+		ss.scale = Vector2(2, 2)
+		ss.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		root.add_child(ss)
+	return root
 
 
 ## Moon, stars and a silhouetted medieval town with a church spire.
@@ -298,6 +324,51 @@ func fire_shot(shot: Dictionary, origin: Vector2, dir: Vector2, from_player: boo
 			pr.payload = shot["payload"]
 
 
+func spawn_gun(g: Dictionary, p: Vector2) -> Pickup:
+	var pk := Pickup.new()
+	pk.kind = "gun"
+	pk.gun_data = g
+	pk.level = self
+	pk.world = world
+	pk.place(p)
+	entity_layer.add_child(pk)
+	return pk
+
+
+## The gun lying closest to the doctor, if within reach.
+func nearby_gun() -> Pickup:
+	if player == null or player.dead:
+		return null
+	var best: Pickup = null
+	var bd := 16.0
+	for c in entity_layer.get_children():
+		if c is Pickup and c.kind == "gun" and not c.is_queued_for_deletion():
+			var d: float = c.center().distance_to(player.center())
+			if d < bd:
+				bd = d
+				best = c
+	return best
+
+
+func try_take_gun() -> void:
+	var pk := nearby_gun()
+	if pk == null:
+		return
+	var g: Dictionary = pk.gun_data
+	if GameState.add_gun(g):
+		GameState.select_gun(GameState.guns.size() - 1)
+		GameState.say("Took the " + g["name"], UiKit.BRASS)
+	else:
+		# Arsenal full: swap with the gun in hand.
+		var old: Dictionary = GameState.gun()
+		GameState.guns[GameState.current_gun] = g
+		spawn_gun(old, pk.position)
+		GameState.say("Swapped for the " + g["name"], UiKit.BRASS)
+		GameState.changed.emit()
+	fx.burst(pk.center(), Color(1.0, 0.85, 0.5), 10, 40.0, 0.5, -0.2)
+	pk.queue_free()
+
+
 func throw_potion(id: String, origin: Vector2, dir: Vector2, from_player: bool) -> void:
 	var d: Dictionary = Alchemy.POTIONS[id]
 	var params := {"speed": 210.0, "gravity": 300.0, "damage": 6.0, "life": 3.0, "color": d["color"], "size": 0, "light": 10.0}
@@ -373,6 +444,7 @@ var sim_frames := 0
 
 
 func _physics_process(delta: float) -> void:
+	world.focus = camera.get_screen_center_position() if camera != null else Vector2.ZERO
 	var t0 := Time.get_ticks_usec()
 	world.step()
 	sim_usec += Time.get_ticks_usec() - t0

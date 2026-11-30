@@ -12,6 +12,8 @@ var level_frames := 0
 
 
 func _settled() -> bool:
+	if main.level == null:
+		return false
 	level_frames += 1
 	return level_frames > 40
 
@@ -43,6 +45,8 @@ func _process(delta: float) -> void:
 				step = 1
 				t = 0.0
 		1:
+			if main.level == null:
+				return
 			if main.level.intro_running():
 				if t > 1.6 and t < 1.7:
 					_shot("01a_carriage_arriving")
@@ -65,12 +69,13 @@ func _process(delta: float) -> void:
 			if t > 2.0:
 				_shot("02_combat")
 				Input.action_release("fire")
-				# Swap in an explosive build and blast the terrain.
-				GameState.gun_slots[0] = "twin_barrel"
-				GameState.gun_slots[1] = "brimstone"
-				GameState.gun_slots[2] = "greek_fire"
-				GameState.gun_slots[3] = "fuse_coupler"
-				GameState.deck_index = 0
+				# Swap in an explosive build, load an orb, and blast the terrain.
+				var g := GameState.gun()
+				g["slots"] = ["twin_barrel", "brimstone", "greek_fire", "fuse_coupler"]
+				g["deck"] = 0
+				GameState.potions[1] = "acid_flask"
+				GameState.selected_potion = 1
+				main.level.player.load_orb()
 				step = 3
 				t = 0.0
 		3:
@@ -80,14 +85,21 @@ func _process(delta: float) -> void:
 			if t > 2.5:
 				Input.action_release("fire")
 				_shot("03_explosions")
-				GameState.selected_potion = 0
-				GameState.potions[1] = "greek_fire_flask"
-				GameState.selected_potion = 1
-				Input.action_press("throw")
+				# Pick up a looted gun from the floor.
+				var lv0: Level = main.level
+				var rg := Attachments.random_gun(RandomNumberGenerator.new(), 3)
+				lv0.spawn_gun(rg, lv0.player.position)
+				Input.action_press("interact")
 				step = 4
 				t = 0.0
 		4:
-			Input.action_release("throw")
+			Input.action_release("interact")
+			if t > 0.2 and not has_meta("checked_gun"):
+				set_meta("checked_gun", true)
+				print("[smoke] guns carried: ", GameState.guns.size(), "  current: ", GameState.gun()["name"])
+				Input.action_press("fly")
+			if t > 1.0:
+				Input.action_release("fly")
 			if t > 1.5:
 				_shot("04_fire_spread")
 				var lv: Level = main.level

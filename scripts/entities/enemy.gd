@@ -110,6 +110,11 @@ func die() -> void:
 func _physics_process(delta: float) -> void:
 	if dead or level == null:
 		return
+	# Sleep while far from the doctor (big levels have hundreds of monsters).
+	var f := level.world.focus
+	if absf(position.x - f.x) > 460.0 or absf(position.y - f.y) > 340.0:
+		aware = false
+		return
 	var pl := level.player
 	attack_cd = maxf(0.0, attack_cd - delta)
 	flash = maxf(0.0, flash - delta)

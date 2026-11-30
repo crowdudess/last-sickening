@@ -27,7 +27,7 @@ const POTIONS := {
 		"drink": {"status": {"haste": 25.0}}, "splash": Mat.WATER, "splash_count": 80},
 	"salamander": {"name": "Salamander Draught", "color": "ff7030", "desc": "Immune to fire and lava for 40s.",
 		"drink": {"status": {"fireproof": 40.0}}, "splash": Mat.WATER, "splash_count": 120},
-	"featherfall": {"name": "Featherfall Elixir", "color": "a0b0ff", "desc": "Endless flight for 20s.",
+	"featherfall": {"name": "Phlogiston Draught", "color": "a0b0ff", "desc": "Your steam boiler never runs dry for 20s.",
 		"drink": {"status": {"flight": 20.0}}, "splash": Mat.STEAM, "splash_count": 80},
 	"wrath": {"name": "Wrath Tincture", "color": "e02020", "desc": "Double damage for 25s.",
 		"drink": {"status": {"wrath": 25.0}}, "splash": Mat.BLOOD, "splash_count": 60},
@@ -45,6 +45,25 @@ const POTIONS := {
 		"drink": {"hurt": 15.0}, "splash": Mat.GUNPOWDER, "splash_count": 120, "ignite": true},
 	"sludge": {"name": "Murky Sludge", "color": "5a6a20", "desc": "A failed brew. Smells of the pit.",
 		"drink": {"hurt": 10.0}, "splash": Mat.PLAGUE, "splash_count": 80},
+}
+
+const ORB_CHARGES := 30
+
+## What a potion does when poured into a gun's glass orb: every shot carries it.
+const INFUSE := {
+	"theriac": {"leech": 1.5, "desc": "shots heal you a little on every hit"},
+	"four_thieves": {"holy": 2.5, "spawn_mat": Mat.VINEGAR, "spawn_count": 4, "desc": "shots burn plague flesh (x2.5) and splash vinegar"},
+	"quicksilver": {"speed_mul": 1.6, "delay_mul": 0.6, "desc": "faster shots and a faster trigger"},
+	"salamander": {"ignite": true, "trail": Mat.FIRE, "desc": "shots trail fire and set monsters alight"},
+	"featherfall": {"gravity_mul": 0.0, "life_mul": 1.8, "desc": "shots ignore gravity and fly further"},
+	"wrath": {"damage_mul": 1.6, "desc": "+60% damage"},
+	"vigor": {"damage_add": 6.0, "leech": 0.5, "desc": "+6 damage and a little life-drain"},
+	"ether": {"ether_free": true, "desc": "firing costs no ether"},
+	"greek_fire_flask": {"spawn_mat": Mat.OIL, "spawn_count": 10, "ignite": true, "desc": "shots splash burning naphtha"},
+	"acid_flask": {"spawn_mat": Mat.ACID, "spawn_count": 10, "desc": "shots splash acid that eats walls"},
+	"holy_vinegar": {"spawn_mat": Mat.VINEGAR, "spawn_count": 14, "holy": 2.0, "desc": "shots drench monsters in blessed vinegar"},
+	"blast_powder": {"explode_add": 5, "power_add": 2, "desc": "every shot explodes"},
+	"sludge": {"spawn_mat": Mat.PLAGUE, "spawn_count": 8, "desc": "shots splash plague ichor (monsters don't mind)"},
 }
 
 const RECIPES := {

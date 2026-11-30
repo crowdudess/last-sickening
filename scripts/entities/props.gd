@@ -6,7 +6,7 @@ extends Node2D
 signal arrived
 
 var level: Level
-var kind := "lantern"   # lantern | torch | candle | exit | carriage
+var kind := "lantern"   # lantern | torch | candle | exit | carriage | banner
 var t := 0.0
 var seed_ := 0.0
 
@@ -52,6 +52,8 @@ func _process(delta: float) -> void:
 				level.complete()
 		"carriage":
 			_carriage(delta)
+		"banner":
+			level.add_light(position + Vector2(0, 10), 90.0, Color(1.0, 0.7, 0.4), 0.7)
 	queue_redraw()
 
 
@@ -93,6 +95,19 @@ func _draw() -> void:
 			draw_rect(Rect2(-1, -1, 2, 2), Color(0.9, 1.0, 0.9))
 		"carriage":
 			_draw_carriage()
+		"banner":
+			# Armoury banner: crimson cloth with two crossed brass guns.
+			var sway := sin(t * 1.3 + seed_) * 0.6
+			draw_rect(Rect2(-7, -1, 15, 1), Color("4a3020"))
+			for y in 16:
+				var off := roundf(sway * y / 16.0)
+				var wdt := 11 if y < 13 else 11 - (y - 12) * 2
+				draw_rect(Rect2(-5 + off + (11 - wdt) / 2, y, wdt, 1), Color("6a1012") if y % 5 else Color("7a1a1a"))
+			draw_rect(Rect2(-5, 0, 11, 1), Color("a8873e"))
+			for k in 5:
+				draw_rect(Rect2(-3 + k, 4 + k, 1, 1), Color("c8a858"))
+				draw_rect(Rect2(3 - k, 4 + k, 1, 1), Color("c8a858"))
+			draw_rect(Rect2(-1, 9, 3, 2), Color("8ad040"))
 
 
 func _draw_carriage() -> void:
