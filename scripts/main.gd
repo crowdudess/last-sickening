@@ -14,6 +14,7 @@ var pause_label: Label
 
 func _ready() -> void:
 	_setup_input()
+	_fit_window_to_screen()
 	container = SubViewportContainer.new()
 	container.stretch = true
 	container.stretch_shrink = VIEW_SHRINK
@@ -37,8 +38,9 @@ func _ready() -> void:
 	ui.set_meta("root", root)
 
 	pause_label = UiKit.label("PAUSED — Esc to resume", 32, UiKit.BRASS)
-	pause_label.set_anchors_preset(Control.PRESET_CENTER)
-	pause_label.position = Vector2(560, 380)
+	pause_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pause_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	pause_label.visible = false
 	root.add_child(pause_label)
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -48,6 +50,23 @@ func _ready() -> void:
 		var st: Node = load("res://scripts/debug/smoke_test.gd").new()
 		st.main = self
 		add_child(st)
+
+
+## The game is laid out for 1440x810 and scaled to whatever the window is.
+## Shrink the window if the screen is too small (laptops, 125-150% display scaling).
+func _fit_window_to_screen() -> void:
+	var win := get_window()
+	if win.mode != Window.MODE_WINDOWED:
+		return
+	var screen := DisplayServer.screen_get_usable_rect(win.current_screen)
+	if screen.size.x <= 0 or screen.size.y <= 0:
+		return
+	var max_size := Vector2(screen.size) * 0.9
+	var want := Vector2(win.size)
+	var k := minf(1.0, minf(max_size.x / want.x, max_size.y / want.y))
+	if k < 1.0:
+		win.size = Vector2i(want * k)
+		win.position = screen.position + (screen.size - win.size) / 2
 
 
 func _ui_root() -> Control:
@@ -64,6 +83,7 @@ func _setup_input() -> void:
 		"throw": [KEY_F],
 		"belt_1": [KEY_1], "belt_2": [KEY_2], "belt_3": [KEY_3], "belt_4": [KEY_4],
 		"pause": [KEY_ESCAPE],
+		"fullscreen": [KEY_F11],
 	}
 	for action in keys:
 		if not InputMap.has_action(action):
@@ -80,6 +100,10 @@ func _setup_input() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("fullscreen"):
+		var win := get_window()
+		win.mode = Window.MODE_WINDOWED if win.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+		return
 	if event.is_action_pressed("pause") and level != null and screen == null:
 		get_tree().paused = not get_tree().paused
 		pause_label.visible = get_tree().paused
@@ -112,13 +136,13 @@ func show_title() -> void:
 	bg.color = Color("0b0a0e")
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	s.add_child(bg)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	s.add_child(center)
 	var v := VBoxContainer.new()
-	v.set_anchors_preset(Control.PRESET_CENTER)
-	v.position = Vector2(420, 150)
-	v.size = Vector2(600, 500)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 14)
-	s.add_child(v)
+	center.add_child(v)
 	var doc := TextureRect.new()
 	doc.texture = Sprites.tex("doctor_a", Sprites.DOCTOR_A)
 	doc.custom_minimum_size = Vector2(13 * 8, 15 * 8)
@@ -206,11 +230,13 @@ func show_death() -> void:
 	bg.color = Color(0.04, 0.0, 0.0, 0.85)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	s.add_child(bg)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	s.add_child(center)
 	var v := VBoxContainer.new()
-	v.position = Vector2(420, 260)
-	v.size = Vector2(600, 300)
+	v.custom_minimum_size = Vector2(600, 0)
 	v.add_theme_constant_override("separation", 16)
-	s.add_child(v)
+	center.add_child(v)
 	var t := UiKit.label("THE SICKNESS TAKES YOU", 44, UiKit.BLOOD)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)

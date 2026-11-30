@@ -30,6 +30,12 @@ you collected and rebuild your gun by linking attachments together.
 2. Open Godot → **Import** → select this folder's `project.godot`.
 3. Press **F5**.
 
+**If the game looks zoomed in or cut off** (Godot 4.4+ runs games inside the
+editor's *Game* tab): open the **Game** tab at the top of the editor, open the
+⋮ / options menu and choose **Keep Aspect** or **Stretch**, or turn off
+**Embed Game on Next Play** so the game opens in its own window. You can also
+press F11 for fullscreen.
+
 ## Controls
 
 | Key | Action |
@@ -42,6 +48,7 @@ you collected and rebuild your gun by linking attachments together.
 | Q | Drink the selected potion |
 | F | Throw the selected potion (it shatters and spills its contents) |
 | Esc | Pause |
+| F11 | Fullscreen on/off |
 | LMB / Space during the carriage intro | Skip the intro |
 
 Find the green glowing hatch in each level to go down to the next one.
